@@ -11,7 +11,7 @@ import {
 } from './exposure';
 import { FILMS, correctionReciprocite } from './films';
 import { analyserTexte } from './text';
-import { analyserLuminance, niveauContraste } from './metering';
+import { analyserLuminance, dansCercle, niveauContraste } from './metering';
 
 const film = (id: string) => FILMS.find((f) => f.id === id)!;
 const sansBiais = (e: Omit<Entree, 'appliquerBiaisFilm'>) => calculer({ ...e, appliquerBiaisFilm: false });
@@ -167,6 +167,15 @@ describe('luminance', () => {
     const a = analyserLuminance(lum, w, h);
     expect(a.correctionIL).toBeLessThan(-0.3);
     expect(a.contraste).toBe('fort');
+  });
+  it('même cercle en cadrage horizontal et vertical : moitié du petit côté', () => {
+    const compter = (w: number, h: number) => {
+      let n = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (dansCercle(x, y, w, h)) n++;
+      return n;
+    };
+    expect(compter(192, 256)).toBe(compter(256, 192));
+    expect(compter(192, 256) / (Math.PI * 48 * 48)).toBeCloseTo(1, 1);
   });
   it('seuils de contraste', () => {
     expect(niveauContraste(2.9)).toBe('faible');

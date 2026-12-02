@@ -37,8 +37,8 @@ export const CORRECTION_IL = { min: -2, max: 2, pas: 1 }; // à vérifier
 /** Mesure pondérée centrale : ~60 % dans le cercle central, 40 % sur le reste. */
 export const MESURE = {
   poidsCentre: 0.6,
-  /** diamètre du cercle rapporté à la hauteur du cadre */
-  diametreSurHauteur: 0.5,
+  /** diamètre du cercle rapporté au petit côté du cadre (12 mm sur 24), boîtier horizontal ou vertical */
+  diametreSurPetitCote: 0.5,
 };
 
 export function vitesseParTv(tv: number): Vitesse | undefined {

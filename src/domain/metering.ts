@@ -30,7 +30,7 @@ export interface Analyse {
 }
 
 export function dansCercle(x: number, y: number, w: number, h: number): boolean {
-  const r = (h * MESURE.diametreSurHauteur) / 2;
+  const r = (Math.min(w, h) * MESURE.diametreSurPetitCote) / 2;
   const dx = x + 0.5 - w / 2;
   const dy = y + 0.5 - h / 2;
   return dx * dx + dy * dy <= r * r;

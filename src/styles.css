@@ -138,7 +138,7 @@ textarea.field { resize: vertical; line-height: 1.45; }
 
 /* ---------- Viseur ---------- */
 .viewfinder {
-  position: relative; width: 100%; --vf-h: 56vh; aspect-ratio: 3 / 4; max-height: var(--vf-h); border-radius: 16px; overflow: hidden;
+  container-type: size; position: relative; width: 100%; --vf-h: 56vh; aspect-ratio: 3 / 4; max-height: var(--vf-h); border-radius: 16px; overflow: hidden;
   background: var(--surface); margin: 0 auto;
 }
 .wide .viewfinder { --vf-h: 62vh; }
@@ -150,7 +150,7 @@ textarea.field { resize: vertical; line-height: 1.45; }
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   color: var(--text-muted); font-size: 14px; text-align: center; padding: 24px;
 }
-.metering { position: absolute; left: 50%; top: 50%; height: 50%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 1.5px dashed var(--accent); border-radius: 50%; pointer-events: none; }
+.metering { position: absolute; left: 50%; top: 50%; width: 50cqmin; height: 50cqmin; transform: translate(-50%, -50%); border: 1.5px dashed var(--accent); border-radius: 50%; pointer-events: none; }
 .corner { position: absolute; width: 22px; height: 22px; border: 0 solid var(--text); pointer-events: none; }
 .corner.tl { left: 14px; top: 14px; border-left-width: 2px; border-top-width: 2px; }
 .corner.tr { right: 14px; top: 14px; border-right-width: 2px; border-top-width: 2px; }
@@ -159,7 +159,7 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .overlay-chips { position: absolute; left: 14px; right: 14px; bottom: 14px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ochip { padding: 6px 10px; border-radius: 8px; background: rgba(14, 14, 14, .82); font: 12px var(--f-mono); }
 .ochip.top { position: absolute; left: 14px; top: 14px; }
-.zone-label { position: absolute; left: 50%; transform: translateX(-50%); top: calc(25% - 34px); padding: 4px 10px; border-radius: 999px; background: rgba(14,14,14,.78); font-size: 11px; white-space: nowrap; }
+.zone-label { position: absolute; left: 50%; transform: translateX(-50%); top: calc(50% - 25cqmin - 34px); padding: 4px 10px; border-radius: 999px; background: rgba(14,14,14,.78); font-size: 11px; white-space: nowrap; }
 
 .shutter-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
 .tile {

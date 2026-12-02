@@ -87,6 +87,10 @@ test('la photo importée est affichée à sa définition d’origine, sans rogna
   expect(octets).toBe(buffer.length);
   const boite = (await img.boundingBox())!;
   expect(boite.width / boite.height).toBeCloseTo(4 / 3, 1);
+  // cercle de mesure = moitié du petit côté
+  const cercle = (await page.locator('.metering').boundingBox())!;
+  expect(Math.abs(cercle.width - boite.height / 2)).toBeLessThan(2);
+  expect(Math.abs(cercle.height - cercle.width)).toBeLessThan(1);
   // « Prise de vue » juste sous la photo
   const pdv = (await page.getByRole('group', { name: 'Prise de vue' }).boundingBox())!;
   expect(pdv.y).toBeGreaterThan(boite.y + boite.height);
