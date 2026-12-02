@@ -1,0 +1,73 @@
+import catalogue from '../data/films.json';
+
+export type TypeFilm = 'nb' | 'couleur' | 'diapo';
+
+export type Reciprocite = { exposant: number } | { table: [number, number][] } | null;
+
+export interface Film {
+  id: string;
+  nom: string;
+  iso: number;
+  type: TypeFilm;
+  latitude: string;
+  biaisIL: number;
+  reciprocite: Reciprocite;
+  pushMax: number;
+  conseil: string;
+  personnalise?: boolean;
+}
+
+export const FILMS: Film[] = catalogue as Film[];
+export const FILM_DEFAUT_ID = 'hp5';
+
+export const LIBELLES_TYPE: Record<TypeFilm, string> = {
+  nb: 'N&B',
+  couleur: 'Couleur',
+  diapo: 'Diapo',
+};
+
+/** Biais par défaut d'un film personnalisé selon son type. */
+export function biaisParType(type: TypeFilm): number {
+  return type === 'diapo' ? -1 / 3 : 1 / 3;
+}
+
+export function filmPersonnalise(nom: string, iso: number, type: TypeFilm): Film {
+  return {
+    id: `perso-${Date.now().toString(36)}`,
+    nom,
+    iso,
+    type,
+    latitude: type === 'diapo' ? '±1/2 IL' : '−1 / +3 IL',
+    biaisIL: biaisParType(type),
+    reciprocite: null,
+    pushMax: 2,
+    conseil: 'Film personnalisé : correction de réciprocité inconnue.',
+    personnalise: true,
+  };
+}
+
+/**
+ * Durée corrigée (s) d'une pose longue mesurée tm (s), ou null si la correction est inconnue.
+ * Exposant : Tc = Tm^p. Table : interpolation log-log entre points [Tm, Tc].
+ */
+export function correctionReciprocite(film: Film, tm: number): number | null {
+  if (tm <= 1) return tm;
+  const r = film.reciprocite;
+  if (!r) return null;
+  if ('exposant' in r) return Math.pow(tm, r.exposant);
+  const pts: [number, number][] = [[1, 1], ...r.table];
+  const lx = Math.log(tm);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i];
+    const [x1, y1] = pts[i + 1];
+    if (tm <= x1) {
+      const k = (lx - Math.log(x0)) / (Math.log(x1) - Math.log(x0));
+      return Math.exp(Math.log(y0) + k * (Math.log(y1) - Math.log(y0)));
+    }
+  }
+  // extrapolation avec la dernière pente
+  const [x0, y0] = pts[pts.length - 2];
+  const [x1, y1] = pts[pts.length - 1];
+  const pente = (Math.log(y1) - Math.log(y0)) / (Math.log(x1) - Math.log(x0));
+  return Math.exp(Math.log(y1) + pente * (lx - Math.log(x1)));
+}

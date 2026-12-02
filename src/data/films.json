@@ -1,0 +1,90 @@
+[
+  {
+    "id": "hp5",
+    "nom": "Ilford HP5 Plus 400",
+    "iso": 400,
+    "type": "nb",
+    "latitude": "−3 / +3 IL, très tolérant",
+    "biaisIL": 0.3333,
+    "reciprocite": { "exposant": 1.31 },
+    "pushMax": 2,
+    "conseil": "Supporte très bien le push à 800 ou 1600 ; exposez pour les ombres."
+  },
+  {
+    "id": "fp4",
+    "nom": "Ilford FP4 Plus 125",
+    "iso": 125,
+    "type": "nb",
+    "latitude": "−2 / +3 IL",
+    "biaisIL": 0.3333,
+    "reciprocite": { "exposant": 1.26 },
+    "pushMax": 1,
+    "conseil": "Grain fin : idéal en plein jour, préférez un trépied à l'ombre."
+  },
+  {
+    "id": "trix",
+    "nom": "Kodak Tri-X 400",
+    "iso": 400,
+    "type": "nb",
+    "latitude": "−2 / +3 IL",
+    "biaisIL": 0.3333,
+    "reciprocite": { "table": [[1, 2], [10, 50], [100, 1200]] },
+    "pushMax": 2,
+    "conseil": "Contraste marqué ; un filtre jaune assombrit joliment le ciel."
+  },
+  {
+    "id": "fuji100",
+    "nom": "Fujicolor 100",
+    "iso": 100,
+    "type": "couleur",
+    "latitude": "−1 / +3 IL",
+    "biaisIL": 0.3333,
+    "reciprocite": null,
+    "pushMax": 1,
+    "conseil": "Couleurs neutres ; mieux vaut surexposer légèrement que sous-exposer."
+  },
+  {
+    "id": "c200",
+    "nom": "Fujicolor C200",
+    "iso": 200,
+    "type": "couleur",
+    "latitude": "−1 / +3 IL",
+    "biaisIL": 0.3333,
+    "reciprocite": null,
+    "pushMax": 1,
+    "conseil": "Verts francs ; sous-exposé il devient vite granuleux."
+  },
+  {
+    "id": "portra400",
+    "nom": "Kodak Portra 400",
+    "iso": 400,
+    "type": "couleur",
+    "latitude": "−2 / +4 IL",
+    "biaisIL": 0.6667,
+    "reciprocite": null,
+    "pushMax": 2,
+    "conseil": "Adore la surexposition : +2/3 IL donne des peaux douces."
+  },
+  {
+    "id": "gold200",
+    "nom": "Kodak Gold 200",
+    "iso": 200,
+    "type": "couleur",
+    "latitude": "−1 / +3 IL",
+    "biaisIL": 0.3333,
+    "reciprocite": null,
+    "pushMax": 1,
+    "conseil": "Tons chauds ; parfait en plein soleil."
+  },
+  {
+    "id": "velvia50",
+    "nom": "Fujichrome Velvia 50",
+    "iso": 50,
+    "type": "diapo",
+    "latitude": "±1/2 IL, exigeant",
+    "biaisIL": -0.3333,
+    "reciprocite": { "table": [[4, 5], [8, 11.3], [16, 25.4], [32, 64]] },
+    "pushMax": 1,
+    "conseil": "Aucune marge : mesurez sur les hautes lumières et bracketez."
+  }
+]
