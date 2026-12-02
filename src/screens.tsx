@@ -5,7 +5,7 @@ import { formatEV, useApp, useFilm, useResultat, useScene } from './store';
 import { exporter, CarnetForm, ListeVues, nouvellePellicule, usePellicule } from './components/carnet';
 import { FilmPanel, IntentionPanel, LightPanel, Recap, SceneChips } from './components/panels';
 import { Avertissements, Bagues, Conseils, Equivalences, Pourquoi, Valeurs } from './components/reglages';
-import { Brand, FileButton, Icon, NetBadge, NetHint, Viewfinder, Warn, useImport, useWide } from './components/ui';
+import { Brand, FileButton, Icon, InstallBanner, NetBadge, NetHint, Viewfinder, Warn, useImport, useWide } from './components/ui';
 import type { PhotoAnalysee } from './lib/image';
 
 function Back({ label }: { label: string }) {
@@ -54,6 +54,7 @@ export function Capture() {
         <Brand />
         <NetBadge />
       </header>
+      <InstallBanner />
       <div className="col" style={{ gap: 6 }}>
         <h1 className="h1">Cadrez la scène</h1>
         <p className="lead">Prenez la photo ou importez-la depuis la galerie. Le centre du cadre compte le plus, comme sur le FG-20.</p>
@@ -313,6 +314,7 @@ export function CaptureDeplie() {
   return (
     <main className="wide">
       <WideHeader />
+      <InstallBanner />
       <div className="cols">
         <div className="col">
           <Viewfinder photo={photo} empty={videViseur}>

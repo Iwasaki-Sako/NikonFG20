@@ -162,6 +162,98 @@ export function NetHint() {
   );
 }
 
+// ---------- Installation (PWA) ----------
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+let installEvent: BeforeInstallPromptEvent | null = null;
+const installListeners = new Set<() => void>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvent = e as BeforeInstallPromptEvent;
+    installListeners.forEach((f) => f());
+  });
+  window.addEventListener('appinstalled', () => {
+    installEvent = null;
+    installListeners.forEach((f) => f());
+  });
+}
+
+const estInstallee = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+export function InstallBanner() {
+  const [, maj] = useState(0);
+  const [masque, setMasque] = useState(() => {
+    try {
+      return localStorage.getItem('install-masque') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const f = () => maj((n) => n + 1);
+    installListeners.add(f);
+    return () => {
+      installListeners.delete(f);
+    };
+  }, []);
+  if (estInstallee() || masque) return null;
+  const masquer = () => {
+    setMasque(true);
+    try {
+      localStorage.setItem('install-masque', '1');
+    } catch {
+      /* stockage indisponible */
+    }
+  };
+  // navigateur intégré (lien ouvert depuis Gmail, WhatsApp…) : pas d'installation possible
+  const integre = /; wv\)|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
+  return (
+    <div className="card info">
+      <div className="row">
+        <Icon name="download" size={18} color="var(--accent)" sw={2} />
+        <div className="col" style={{ gap: 4, flex: 1 }}>
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Installer l’application</span>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {installEvent
+              ? 'Ajoute le Posemètre à l’écran d’accueil : il s’ouvre en plein écran et fonctionne hors ligne.'
+              : integre
+                ? 'Ouvrez cette page dans Chrome (menu ⋮ → « Ouvrir dans Chrome »), puis installez-la.'
+                : 'Dans Chrome : menu ⋮ en haut à droite → « Installer l’application » (ou « Ajouter à l’écran d’accueil »).'}
+          </span>
+        </div>
+      </div>
+      <div className="grid2">
+        <button type="button" className="btn small" onClick={masquer}>Plus tard</button>
+        {installEvent ? (
+          <button
+            type="button"
+            className="btn small primary"
+            onClick={async () => {
+              const ev = installEvent;
+              if (!ev) return;
+              await ev.prompt();
+              await ev.userChoice;
+              installEvent = null;
+              maj((n) => n + 1);
+            }}
+          >
+            Installer
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function Brand() {
   return (
     <div className="brand">
