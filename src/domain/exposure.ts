@@ -1,5 +1,5 @@
 // Moteur d'exposition — fonctions pures, sans DOM.
-import { TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
+import { ISO_MAX, TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
 import { OBJECTIF, tvMainLevee, type Ouverture } from './lens';
 import { correctionReciprocite, type Film } from './films';
 
@@ -85,7 +85,7 @@ export function strategiePrincipale(intentions: Intention[]): Strategie {
 // ---------------------------------------------------------------------------
 
 export function isoEffectif(isoFilm: number, push: number): number {
-  return isoFilm * Math.pow(2, push);
+  return Math.round(isoFilm * Math.pow(2, push));
 }
 
 export interface Biais {
@@ -292,6 +292,7 @@ export type Impose = { type: 'ouverture'; n: number } | { type: 'vitesse'; tv: n
 export interface Entree {
   evScene: number;
   film: Film;
+  /** écart en IL entre l'ISO réglé et celui du film : log2(ISO réglé / ISO film) */
   push: number;
   intentions: Intention[];
   mainLevee: boolean;
@@ -408,7 +409,9 @@ export function calculer(e: Entree): Resultat {
     const plusLarge = ouverturesTriees().find((o) => couplePourOuverture(o, ev, film).tv >= tvMain);
     const pistes = [
       plusLarge && plusLarge.av < couple.ouverture.av ? `ouvrez à ${plusLarge.label}` : null,
-      e.push < film.pushMax ? `poussez le film (push +${e.push + 1})` : null,
+      e.push + 1 <= film.pushMax + 0.05 && isoEff * 2 <= ISO_MAX
+        ? `réglez ISO ${isoEff * 2} avec un développement poussé (push +${Math.max(1, Math.round(e.push + 1))}) pour toute la pellicule`
+        : null,
       'utilisez un trépied',
     ].filter(Boolean);
     av.push({
@@ -478,8 +481,8 @@ export function calculer(e: Entree): Resultat {
   if (intentions.includes('ciel') && film.type !== 'nb') {
     conseils.push('Pour préserver le ciel, cadrez-le partiellement dans le cercle de mesure ou fermez d’1/3 IL.');
   }
-  if (intentions.includes('grain') && e.push === 0 && film.pushMax > 0) {
-    conseils.push('Pour un grain marqué, passez en push +1 et demandez un développement poussé au labo.');
+  if (intentions.includes('grain') && Math.abs(e.push) < 0.05 && film.pushMax > 0) {
+    conseils.push(`Pour un grain marqué, réglez ISO ${film.iso * 2} sur toute la pellicule et demandez un développement poussé (push +1) au labo.`);
   }
   if (intentions.includes('silhouette')) {
     conseils.push('Silhouette : exposition réglée pour le ciel (≈ −2 IL sur le sujet).');

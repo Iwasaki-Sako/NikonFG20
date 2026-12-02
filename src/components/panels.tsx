@@ -3,29 +3,55 @@ import { LIBELLES_INTENTION, ORDRE_INTENTIONS } from '../domain/exposure';
 import { filmPersonnalise, LIBELLES_TYPE, type TypeFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
 import { LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
-import { formatEV, tousLesFilms, useApp, useScene } from '../store';
+import { avisIso, borneIso, isosPour } from '../domain/iso';
+import { formatEV, tousLesFilms, useApp, useFilm, useIso, useScene } from '../store';
 import { Icon, Seg, Warn } from './ui';
 
 // ---------- Film ----------
 
-const PUSHS = [
-  { v: -1, label: 'Pull −1' },
-  { v: 0, label: 'Normal' },
-  { v: 1, label: 'Push +1' },
-  { v: 2, label: 'Push +2' },
-];
+/** Molette ASA : ISO libre, avec retour sur l'écart à la pellicule. */
+export function IsoPanel() {
+  const film = useFilm();
+  const iso = useIso();
+  const setIso = useApp((s) => s.setIso);
+  const conseille = borneIso(film.iso);
+  // un ISO migré d'une ancienne version peut être hors échelle : on l'affiche quand même
+  const valeurs = [...new Set([...isosPour(film), iso])].sort((x, y) => x - y);
+  const i = valeurs.indexOf(iso);
+  const avis = avisIso(film, iso);
+  const choisir = (v: number) => setIso(v === conseille ? null : v);
+  return (
+    <div className="card">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 }}>
+        <label className="label" htmlFor="iso-molette">ISO (molette ASA)</label>
+        {iso !== conseille && (
+          <button type="button" className="link" onClick={() => setIso(null)}>Revenir à {conseille}</button>
+        )}
+      </div>
+      <div className="iso-row">
+        <button type="button" className="btn small" aria-label="ISO inférieur" disabled={i <= 0} onClick={() => choisir(valeurs[i - 1])}>−</button>
+        <select id="iso-molette" className="field mono" value={iso} onChange={(e) => choisir(Number(e.target.value))}>
+          {valeurs.map((v) => (
+            <option key={v} value={v}>{v === conseille ? `${v} (conseillé)` : v}</option>
+          ))}
+        </select>
+        <button type="button" className="btn small" aria-label="ISO supérieur" disabled={i >= valeurs.length - 1} onClick={() => choisir(valeurs[i + 1])}>+</button>
+      </div>
+      <p className={`iso-avis ${avis.niveau}`} role="status">{avis.message}</p>
+    </div>
+  );
+}
 
 type Filtre = 'tous' | TypeFilm;
 
 export function FilmPanel({ compact = false }: { compact?: boolean }) {
-  const { filmId, setFilm, push, setPush, filmsPerso, ajouterFilm } = useApp();
+  const { filmId, setFilm, filmsPerso, ajouterFilm } = useApp();
   const [filtre, setFiltre] = useState<Filtre>('tous');
   const [ajout, setAjout] = useState(false);
   const [nom, setNom] = useState('');
   const [iso, setIso] = useState('400');
   const [type, setType] = useState<TypeFilm>('nb');
   const films = tousLesFilms(filmsPerso);
-  const film = films.find((f) => f.id === filmId) ?? films[0];
   const liste = films.filter((f) => filtre === 'tous' || f.type === filtre);
 
   return (
@@ -106,17 +132,7 @@ export function FilmPanel({ compact = false }: { compact?: boolean }) {
         </button>
       )}
 
-      <span className="label">Développement prévu</span>
-      <Seg<number>
-        label="Développement prévu"
-        value={push}
-        onChange={setPush}
-        options={PUSHS.map((p) => ({ ...p, disabled: p.v > film.pushMax }))}
-      />
-      <span className="muted" style={{ fontSize: 13 }}>
-        ISO effectif : <span className="mono" style={{ color: 'var(--text)' }}>{film.iso * Math.pow(2, push)}</span>
-        {push !== 0 && ' — signalez-le au laboratoire'}
-      </span>
+      <IsoPanel />
     </div>
   );
 }
@@ -124,7 +140,7 @@ export function FilmPanel({ compact = false }: { compact?: boolean }) {
 // ---------- Rendu souhaité ----------
 
 export function IntentionPanel() {
-  const { texte, setTexte, intentions, basculer, auto, mainLevee, setMainLevee } = useApp();
+  const { texte, setTexte, intentions, basculer, auto } = useApp();
   return (
     <div className="col">
       <div className="col" style={{ gap: 8 }}>
@@ -155,18 +171,26 @@ export function IntentionPanel() {
           {OBJECTIF.nom}
         </span>
       </div>
-      <div className="col" style={{ gap: 8 }}>
-        <span className="label">Prise de vue</span>
-        <Seg<boolean>
-          label="Prise de vue"
-          value={mainLevee}
-          onChange={setMainLevee}
-          options={[
-            { v: true, label: 'Main levée' },
-            { v: false, label: 'Trépied' },
-          ]}
-        />
-      </div>
+    </div>
+  );
+}
+
+// ---------- Prise de vue (affichée sous la photo) ----------
+
+export function PriseDeVue() {
+  const { mainLevee, setMainLevee } = useApp();
+  return (
+    <div className="col" style={{ gap: 8 }}>
+      <span className="label">Prise de vue</span>
+      <Seg<boolean>
+        label="Prise de vue"
+        value={mainLevee}
+        onChange={setMainLevee}
+        options={[
+          { v: true, label: 'Main levée' },
+          { v: false, label: 'Trépied' },
+        ]}
+      />
     </div>
   );
 }
@@ -219,16 +243,17 @@ export function SceneChips() {
 }
 
 export function Recap() {
-  const { photo, filmId, filmsPerso, push, aller } = useApp();
+  const { photo, aller } = useApp();
+  const film = useFilm();
+  const iso = useIso();
   const scene = useScene();
-  const film = tousLesFilms(filmsPerso).find((f) => f.id === filmId);
   return (
     <div className="recap">
       {photo ? <img src={photo.miniature} alt="" /> : <Icon name="camera" size={40} color="var(--text-muted)" />}
       <div className="txt">
         <div style={{ fontWeight: 600 }}>
-          {film?.nom}
-          {push ? ` (push ${push > 0 ? '+' : ''}${push})` : ''}
+          {film.nom}
+          {iso !== film.iso ? ` · réglé à ISO ${iso}` : ''}
         </div>
         <div className="mono muted">{scene ? `${formatEV(scene.ev)} mesuré` : 'Lumière à choisir'}</div>
       </div>

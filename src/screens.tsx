@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import { useLive } from './components/carnet';
 import { db } from './db';
 import { OBJECTIF } from './domain/lens';
-import { formatEV, useApp, useFilm, useResultat, useScene } from './store';
+import { formatEV, useApp, useFilm, useIso, useResultat, useScene } from './store';
 import { exporter, CarnetForm, ListeVues, nouvellePellicule, usePellicule } from './components/carnet';
-import { FilmPanel, IntentionPanel, LightPanel, Recap, SceneChips } from './components/panels';
+import { FilmPanel, IntentionPanel, IsoPanel, LightPanel, PriseDeVue, Recap, SceneChips } from './components/panels';
 import { Avertissements, Bagues, Conseils, Equivalences, Pourquoi, Valeurs } from './components/reglages';
 import { Brand, FileButton, Icon, InstallBanner, NetBadge, NetHint, Viewfinder, Warn, useImport, useWide } from './components/ui';
 import type { PhotoAnalysee } from './lib/image';
@@ -63,6 +64,7 @@ export function Capture() {
         <span className="zone-label">Zone pondérée centrale (60 %)</span>
         <SceneChips />
       </Viewfinder>
+      <PriseDeVue />
       {photo && !scene && <LightPanel />}
       {photo && scene && (
         <button type="button" className="btn primary" onClick={() => aller('film')}>
@@ -219,6 +221,7 @@ export function Resultat() {
       <h1 className="h1">Réglez votre FG-20</h1>
       <Valeurs r={r} />
       <Bagues r={r} />
+      <IsoPanel />
       <Avertissements r={r} />
       {!scene.fiable && <Warn niveau="info">Mesure peu fiable : l’EXIF et la luminosité divergent (HDR, mode nuit). Bracketez.</Warn>}
       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-2)' }}>{r.explication}</p>
@@ -252,7 +255,7 @@ export function Carnet() {
   const wide = useWide();
   const r = useResultat();
   const film = useFilm();
-  const push = useApp((s) => s.push);
+  const iso = useIso();
   const { pellicule, nb } = usePellicule();
   return (
     <main className={wide ? 'wide' : 'screen'}>
@@ -274,7 +277,7 @@ export function Carnet() {
             ) : (
               <span className="muted" style={{ fontSize: 14 }}>Aucune pellicule ouverte.</span>
             )}
-            <button type="button" className="btn small" onClick={() => nouvellePellicule(film.id, film.nom, film.iso * Math.pow(2, push))}>
+            <button type="button" className="btn small" onClick={() => nouvellePellicule(film.id, film.nom, iso)}>
               <Icon name="plus" size={18} /> Nouvelle pellicule ({film.nom})
             </button>
           </div>
@@ -321,6 +324,7 @@ export function CaptureDeplie() {
             <span className="zone-label">Zone pondérée centrale (60 %)</span>
             <SceneChips />
           </Viewfinder>
+          <PriseDeVue />
           <ShutterBar apres={() => undefined} />
           <IntentionPanel />
           <NetHint />
@@ -345,16 +349,23 @@ export function ResultatDeplie() {
   const scene = useScene();
   const film = useFilm();
   const { photo, texte, aller } = useApp();
+  // calque masqué par défaut : la photo reste telle quelle
+  const [zones, setZones] = useState(false);
   if (!r || !scene) return <CaptureDeplie />;
   return (
     <main className="wide">
       <WideHeader filmNom={film.nom} />
       <div className="cols">
         <div className="col">
-          <Viewfinder photo={photo} zones empty={<span>Lumière choisie à la main</span>}>
-            {photo && <span className="ochip top">Zones : hautes lumières / ombres</span>}
+          <Viewfinder photo={photo} zones={zones} empty={<span>Lumière choisie à la main</span>}>
+            {photo && zones && <span className="ochip top">Zones : hautes lumières / ombres</span>}
           </Viewfinder>
           {photo && (
+            <button type="button" className="chip" style={{ alignSelf: 'flex-start' }} aria-pressed={zones} onClick={() => setZones(!zones)}>
+              Afficher les zones claires et sombres
+            </button>
+          )}
+          {photo && zones && (
             <div className="legend">
               <span><i style={{ background: 'var(--accent)' }} />Hautes lumières {photo.hautesLumieres.toFixed(0)} %</span>
               <span><i style={{ background: 'var(--slide)' }} />Ombres bouchées {photo.ombres.toFixed(0)} %</span>
@@ -388,6 +399,7 @@ export function ResultatDeplie() {
           )}
           <Valeurs r={r} />
           <Bagues r={r} />
+          <IsoPanel />
           <Avertissements r={r} />
           <Pourquoi r={r} ev={scene.ev} />
           <Equivalences r={r} />

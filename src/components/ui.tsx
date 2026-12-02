@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useApp } from '../store';
 import { db } from '../db';
 import { analyserFichier, type PhotoAnalysee } from '../lib/image';
@@ -18,6 +18,7 @@ const paths = {
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></>,
   camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
   download: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></>,
   film: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v18M16 3v18M4 8h4M4 13h4M16 8h4M16 13h4" /></>,
 } as const;
@@ -90,10 +91,21 @@ export function useImport() {
     setBusy(true);
     try {
       const p = await analyserFichier(file);
+      try {
+        // copie en mémoire : le fichier temporaire de l'appareil photo peut disparaître
+        await db.originaux.put({ id: p.id, blob: new Blob([await file.arrayBuffer()], { type: file.type }) });
+        void navigator.storage?.persist?.();
+      } catch (e) {
+        console.error(e);
+        toast('Stockage plein : photo affichée en qualité réduite');
+      }
       setPhoto(p);
       await db.photos.put(p);
       const vieilles = await db.photos.orderBy('ajoutee').reverse().offset(30).primaryKeys();
-      if (vieilles.length) await db.photos.bulkDelete(vieilles);
+      if (vieilles.length) {
+        await db.photos.bulkDelete(vieilles);
+        await db.originaux.bulkDelete(vieilles);
+      }
       apres?.(p);
     } catch (e) {
       console.error(e);
@@ -285,6 +297,27 @@ export function Seg<T extends string | number | boolean>({
   );
 }
 
+/** URL du fichier d'origine ; la miniature ne sert que le temps du chargement (ou pour les anciennes photos). */
+function useSource(photo: PhotoAnalysee | null): string | undefined {
+  const id = photo?.id;
+  const [orig, setOrig] = useState<{ id: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let url: string | null = null;
+    let actif = true;
+    db.originaux.get(id).then((o) => {
+      if (!actif || !o) return;
+      url = URL.createObjectURL(o.blob);
+      setOrig({ id, url });
+    }, console.error);
+    return () => {
+      actif = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id]);
+  return orig && orig.id === id ? orig.url : photo?.miniature;
+}
+
 export function Viewfinder({
   photo,
   zones,
@@ -296,9 +329,18 @@ export function Viewfinder({
   children?: ReactNode;
   empty?: ReactNode;
 }) {
+  const src = useSource(photo);
+  const [ratio, setRatio] = useState(3 / 4);
   return (
-    <div className="viewfinder">
-      {photo ? <img src={photo.miniature} alt="Photo de la scène" /> : <div className="empty">{empty}</div>}
+    <div className={photo ? 'viewfinder photo' : 'viewfinder'} style={{ '--ar': ratio } as CSSProperties}>
+      {photo ? (
+        <img
+          src={src}
+          alt="Photo de la scène"
+          // cadre aux proportions de la photo : rien n'est rogné
+          onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+        />
+      ) : <div className="empty">{empty}</div>}
       {photo && zones && <img className="zones" src={photo.zones} alt="" aria-hidden="true" />}
       <div className="metering" aria-hidden="true" />
       <span className="corner tl" aria-hidden="true" />

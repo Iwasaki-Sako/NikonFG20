@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { db, type Pellicule, type Vue } from '../db';
 import { formatVitesse, LIBELLES_INTENTION, type Resultat } from '../domain/exposure';
 import { FILTRES } from '../domain/presets';
-import { useApp, useFilm, useScene } from '../store';
+import { useApp, useFilm, useIso, useScene } from '../store';
 import { Icon, toast } from './ui';
 
 export function useLive<T>(q: () => Promise<T>, deps: unknown[], init: T): T {
@@ -24,7 +24,17 @@ export function usePellicule() {
     undefined,
   );
   const nb = useLive(async () => (pelliculeId ? db.vues.where('pelliculeId').equals(pelliculeId).count() : 0), [pelliculeId], 0);
-  return { pellicule, nb };
+  // après une suppression, on continue après le plus grand numéro pour ne pas créer de doublon
+  const prochain = useLive(
+    async () => {
+      if (!pelliculeId) return 1;
+      const vues = await db.vues.where('pelliculeId').equals(pelliculeId).toArray();
+      return Math.max(0, ...vues.map((v) => v.numero)) + 1;
+    },
+    [pelliculeId],
+    1,
+  );
+  return { pellicule, nb, prochain };
 }
 
 export async function nouvellePellicule(filmId: string, filmNom: string, iso: number): Promise<number> {
@@ -44,16 +54,16 @@ function position(): Promise<GeolocationPosition | null> {
 export function CarnetForm({ r, onSaved }: { r: Resultat; onSaved?: () => void }) {
   const film = useFilm();
   const scene = useScene();
-  const { photo, texte, intentions, filtreId, setFiltre, gps, setGps, push } = useApp();
-  const { pellicule, nb } = usePellicule();
+  const { photo, texte, intentions, filtreId, setFiltre, gps, setGps } = useApp();
+  const iso = useIso();
+  const { pellicule, prochain } = usePellicule();
   const [numero, setNumero] = useState<string>('');
   const [note, setNote] = useState('');
-  const prochain = nb + 1;
   const autreFilm = pellicule && pellicule.filmId !== film.id;
 
   const enregistrer = async () => {
     let pid = pellicule?.id;
-    if (!pid || autreFilm) pid = await nouvellePellicule(film.id, film.nom, film.iso * Math.pow(2, push));
+    if (!pid || autreFilm) pid = await nouvellePellicule(film.id, film.nom, iso);
     const pos = gps ? await position() : null;
     const filtre = FILTRES.find((f) => f.id === filtreId) ?? FILTRES[0];
     const vue: Vue = {
@@ -111,6 +121,11 @@ export function CarnetForm({ r, onSaved }: { r: Resultat; onSaved?: () => void }
         <input type="checkbox" checked={gps} onChange={(e) => setGps(e.target.checked)} style={{ width: 20, height: 20, accentColor: 'var(--accent)' }} />
         Ajouter la position GPS
       </label>
+      {pellicule && !autreFilm && pellicule.iso !== iso && (
+        <span style={{ fontSize: 12, color: 'var(--warn-text)' }}>
+          Cette pellicule a été commencée à ISO {pellicule.iso} : gardez le même ISO si elle doit être développée poussée.
+        </span>
+      )}
       {autreFilm && (
         <span style={{ fontSize: 12, color: 'var(--warn-text)' }}>
           Film différent de la pellicule en cours : une nouvelle pellicule sera ouverte.
@@ -154,16 +169,50 @@ export async function exporter(format: 'json' | 'csv') {
   }
 }
 
+async function supprimerVue(v: Vue) {
+  if (!window.confirm(`Supprimer la vue ${v.numero} du carnet ? Cette action est définitive.`)) return;
+  await db.vues.delete(v.id!);
+  toast(`Vue ${v.numero} supprimée`);
+}
+
+async function supprimerPellicule(p: Pellicule, nb: number) {
+  const detail = nb ? ` et ses ${nb} vue${nb > 1 ? 's' : ''}` : '';
+  if (!window.confirm(`Supprimer la pellicule ${p.filmNom}${detail} ? Cette action est définitive.`)) return;
+  await db.transaction('rw', db.vues, db.pellicules, async () => {
+    await db.vues.where('pelliculeId').equals(p.id!).delete();
+    await db.pellicules.delete(p.id!);
+  });
+  if (useApp.getState().pelliculeId === p.id) useApp.getState().setPellicule(null);
+  toast('Pellicule supprimée');
+}
+
 export function ListeVues() {
-  const pelliculeId = useApp((s) => s.pelliculeId);
+  const enCours = useApp((s) => s.pelliculeId);
+  const pellicules = useLive(() => db.pellicules.reverse().toArray(), [], [] as Pellicule[]);
+  const [choix, setChoix] = useState<number | null>(null);
+  // une nouvelle pellicule devient celle qu'on affiche
+  useEffect(() => setChoix(null), [enCours]);
+  const affichee = pellicules.find((p) => p.id === (choix ?? enCours)) ?? pellicules[0];
+  const id = affichee?.id;
   const vues = useLive(
-    async () => (pelliculeId ? db.vues.where('pelliculeId').equals(pelliculeId).reverse().sortBy('numero') : []),
-    [pelliculeId],
+    async () => (id ? db.vues.where('pelliculeId').equals(id).reverse().sortBy('numero') : []),
+    [id],
     [] as Vue[],
   );
-  if (!vues.length) return <p className="muted" style={{ margin: 0, fontSize: 14 }}>Aucune vue notée sur cette pellicule.</p>;
+  if (!affichee) return <p className="muted" style={{ margin: 0, fontSize: 14 }}>Le carnet est vide.</p>;
   return (
     <div className="entries">
+      {pellicules.length > 1 && (
+        <select className="field" aria-label="Pellicule affichée" value={id} onChange={(e) => setChoix(Number(e.target.value))}>
+          {pellicules.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.filmNom} · {new Date(p.debut).toLocaleDateString('fr-FR')}
+              {p.id === enCours ? ' (en cours)' : ''}
+            </option>
+          ))}
+        </select>
+      )}
+      {!vues.length && <p className="muted" style={{ margin: 0, fontSize: 14 }}>Aucune vue notée sur cette pellicule.</p>}
       {vues.map((v) => (
         <div key={v.id} className="entry">
           <span className="n">{v.numero}</span>
@@ -178,8 +227,14 @@ export function ListeVues() {
               {v.note ? ` · ${v.note}` : ''}
             </div>
           </div>
+          <button type="button" className="icon-btn" aria-label={`Supprimer la vue ${v.numero}`} onClick={() => supprimerVue(v)}>
+            <Icon name="trash" size={20} />
+          </button>
         </div>
       ))}
+      <button type="button" className="btn small danger" onClick={() => supprimerPellicule(affichee, vues.length)}>
+        <Icon name="trash" size={18} /> Supprimer cette pellicule et ses vues
+      </button>
     </div>
   );
 }

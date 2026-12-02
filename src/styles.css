@@ -138,11 +138,12 @@ textarea.field { resize: vertical; line-height: 1.45; }
 
 /* ---------- Viseur ---------- */
 .viewfinder {
-  position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 56vh; border-radius: 16px; overflow: hidden;
+  position: relative; width: 100%; --vf-h: 56vh; aspect-ratio: 3 / 4; max-height: var(--vf-h); border-radius: 16px; overflow: hidden;
   background: var(--surface); margin: 0 auto;
 }
-.wide .viewfinder { max-height: 62vh; }
-.capture-wide .viewfinder { max-height: 44vh; }
+.wide .viewfinder { --vf-h: 62vh; }
+.capture-wide .viewfinder { --vf-h: 44vh; }
+.viewfinder.photo { aspect-ratio: var(--ar); width: min(100%, calc(var(--vf-h) * var(--ar))); }
 .viewfinder img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .viewfinder .zones { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; opacity: .55; }
 .viewfinder .empty {
@@ -231,6 +232,13 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .entry { display: flex; gap: 12px; padding: 10px; border-radius: var(--radius-card); background: var(--surface); align-items: center; }
 .entry img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex-shrink: 0; }
 .entry .n { font: 700 14px var(--f-mono); min-width: 44px; }
+.entry .icon-btn { flex-shrink: 0; color: var(--text-muted); }
+.btn.danger { border-color: var(--warn); color: var(--warn-text); }
+.iso-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 52px; gap: 8px; }
+.iso-row .btn { padding: 0; font-size: 20px; }
+.iso-avis { margin: 0; font-size: 13px; color: var(--text-2); }
+.iso-avis.ok { color: var(--ok); }
+.iso-avis.warn { color: var(--warn-text); }
 .entry .d { flex: 1; min-width: 0; font-size: 13px; }
 
 .toast {

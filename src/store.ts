@@ -3,6 +3,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { db } from './db';
 import { calculer, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
+import { borneIso, ecartIso } from './domain/iso';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
 import { analyserTexte } from './domain/text';
 import type { PhotoAnalysee } from './lib/image';
@@ -14,7 +15,8 @@ interface Etat {
   photo: PhotoAnalysee | null;
   lumiere: Lumiere;
   filmId: string;
-  push: number;
+  /** ISO réglé à la main sur la molette ASA ; null = celui de la pellicule */
+  iso: number | null;
   filmsPerso: Film[];
   texte: string;
   intentions: Intention[];
@@ -32,7 +34,7 @@ interface Etat {
   setPhoto: (p: PhotoAnalysee | null) => void;
   setLumiere: (l: Lumiere) => void;
   setFilm: (id: string) => void;
-  setPush: (p: number) => void;
+  setIso: (iso: number | null) => void;
   ajouterFilm: (f: Film) => void;
   setTexte: (t: string) => void;
   basculer: (i: Intention) => void;
@@ -60,7 +62,7 @@ export const useApp = create<Etat>()(
       photo: null,
       lumiere: 'auto',
       filmId: FILM_DEFAUT_ID,
-      push: 0,
+      iso: null,
       filmsPerso: [],
       texte: '',
       intentions: [],
@@ -85,9 +87,9 @@ export const useApp = create<Etat>()(
           lumiere: photo && photo.ev100Exif !== null ? 'auto' : get().lumiere,
         }),
       setLumiere: (lumiere) => set({ lumiere, impose: null }),
-      setFilm: (filmId) => set({ filmId, impose: null, push: 0 }),
-      setPush: (push) => set({ push, impose: null }),
-      ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f], filmId: f.id, push: 0 }),
+      setFilm: (filmId) => set({ filmId, impose: null, iso: null }),
+      setIso: (iso) => set({ iso }),
+      ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f], filmId: f.id, iso: null, impose: null }),
       setTexte: (texte) => {
         const { intentions, auto, decochees } = get();
         const nouv = analyserTexte(texte);
@@ -116,6 +118,13 @@ export const useApp = create<Etat>()(
     }),
     {
       name: 'parcours',
+      version: 1,
+      // v0 : « développement prévu » (push) → v1 : ISO manuel équivalent
+      migrate: (ancien) => {
+        const { push, ...reste } = ancien as Partial<Etat> & { push?: number };
+        const film = tousLesFilms(reste.filmsPerso ?? []).find((f) => f.id === reste.filmId);
+        return { ...reste, iso: push && film ? borneIso(Math.round(film.iso * Math.pow(2, push))) : null } as Etat;
+      },
       storage: createJSONStorage(() => kvStorage),
       partialize: (s) => Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v !== 'function')) as Partial<Etat>,
     },
@@ -132,6 +141,13 @@ export function useFilm(): Film {
   const filmId = useApp((s) => s.filmId);
   const perso = useApp((s) => s.filmsPerso);
   return tousLesFilms(perso).find((f) => f.id === filmId) ?? FILMS[0];
+}
+
+/** ISO à régler sur la molette : choix manuel, sinon celui de la pellicule. */
+export function useIso(): number {
+  const film = useFilm();
+  const iso = useApp((s) => s.iso);
+  return iso ?? borneIso(film.iso);
 }
 
 export interface Scene {
@@ -157,13 +173,14 @@ export function useScene(): Scene | null {
 export function useResultat(): Resultat | null {
   const scene = useScene();
   const film = useFilm();
+  const iso = useIso();
   const s = useApp();
   if (!scene) return null;
   const filtre = FILTRES.find((f) => f.id === s.filtreId) ?? FILTRES[0];
   return calculer({
     evScene: scene.ev,
     film,
-    push: s.push,
+    push: ecartIso(film, iso),
     intentions: s.intentions,
     mainLevee: s.mainLevee,
     facteurFiltre: filtre.facteur,

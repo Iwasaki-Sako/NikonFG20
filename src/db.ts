@@ -36,9 +36,16 @@ export interface Vue {
   synchronise: boolean;
 }
 
+/** Fichier d'origine, octet pour octet : c'est lui qui est affiché (la miniature ne sert qu'aux listes). */
+export interface Original {
+  id: string;
+  blob: Blob;
+}
+
 export const db = new Dexie('posemetre-fg20') as Dexie & {
   kv: EntityTable<KV, 'key'>;
   photos: EntityTable<PhotoAnalysee, 'id'>;
+  originaux: EntityTable<Original, 'id'>;
   pellicules: EntityTable<Pellicule, 'id'>;
   vues: EntityTable<Vue, 'id'>;
 };
@@ -49,6 +56,8 @@ db.version(1).stores({
   pellicules: '++id',
   vues: '++id, pelliculeId, date',
 });
+
+db.version(2).stores({ originaux: 'id' });
 
 /** Interface de synchronisation prévue (non implémentée en v1). */
 export interface SynchroCarnet {
