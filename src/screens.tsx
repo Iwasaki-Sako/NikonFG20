@@ -312,7 +312,7 @@ export function CaptureDeplie() {
   const { photo, aller } = useApp();
   const scene = useScene();
   return (
-    <main className="wide">
+    <main className="wide capture-wide">
       <WideHeader />
       <InstallBanner />
       <div className="cols">
@@ -322,6 +322,7 @@ export function CaptureDeplie() {
             <SceneChips />
           </Viewfinder>
           <ShutterBar apres={() => undefined} />
+          <IntentionPanel />
           <NetHint />
         </div>
         <div className="col" style={{ gap: 20 }}>
@@ -330,7 +331,6 @@ export function CaptureDeplie() {
             <span className="label">Film chargé</span>
             <FilmPanel compact />
           </div>
-          <IntentionPanel />
           <button type="button" className="btn primary actions" disabled={!scene} onClick={() => aller('resultat')}>
             <Icon name="target" size={20} sw={2} /> Calculer les réglages
           </button>
