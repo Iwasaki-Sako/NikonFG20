@@ -78,23 +78,29 @@ export function Albums() {
       {albums && !albums.length && <p className="vide">Aucun album pour l’instant. Un album, c’est une pellicule : créez le premier.</p>}
       <div className="albums">
         {albums?.map(({ p, nb }) => (
-          <button
-            key={p.id}
-            type="button"
-            className="album"
-            onClick={() => {
-              ouvrirAlbum(p);
-              aller('album');
-            }}
-          >
-            <Pastille film={films.find((f) => f.id === p.filmId)} iso={p.iso} />
-            <span className="meta">
-              <span className="nom">{nomAlbum(p)}</span>
-              <span className="lat">{p.filmNom}</span>
-            </span>
-            <span className="compte">{nb} / {p.poses}</span>
-            <span className="jauge" aria-hidden="true"><i style={{ width: `${Math.min(100, (nb / p.poses) * 100)}%` }} /></span>
-          </button>
+          <div key={p.id} className="album">
+            <button
+              type="button"
+              className="ouvrir"
+              onClick={() => {
+                ouvrirAlbum(p);
+                aller('album');
+              }}
+            >
+              <Pastille film={films.find((f) => f.id === p.filmId)} iso={p.iso} />
+              <span className="meta">
+                <span className="nom">{nomAlbum(p)}</span>
+                <span className="lat">{p.filmNom}</span>
+              </span>
+              <span className="avancee">
+                <span className="jauge" aria-hidden="true"><i style={{ width: `${Math.min(100, (nb / p.poses) * 100)}%` }} /></span>
+                <span className="compte">{nb} / {p.poses}</span>
+              </span>
+            </button>
+            <button type="button" className="icon-btn" aria-label={`Supprimer l’album ${nomAlbum(p)}`} onClick={() => supprimerAlbum(p, nb)}>
+              <Icon name="trash" size={20} />
+            </button>
+          </div>
         ))}
       </div>
       <div className="ligne centre">
@@ -231,7 +237,7 @@ function Renommer({ p }: { p: Pellicule }) {
   );
 }
 
-// ---------- 4. Prendre ou importer ----------
+// ---------- 4. Prendre la photo ----------
 
 export function Photo() {
   const { aller, feuille } = useApp();
@@ -241,13 +247,9 @@ export function Photo() {
     <main className="screen plein">
       <EnteteAlbum retour="Retour aux vues de l’album" />
       <div className="sources" aria-busy={busy}>
-        <FileButton capture className="source principale" label="Prendre une photo" onFile={(f) => !busy && traiter(f, ok)}>
+        <FileButton capture className="source" label="Prendre une photo" onFile={(f) => !busy && traiter(f, ok)}>
           <Icon name="camera" size={48} sw={1.4} />
           <span>{busy ? 'Lecture de la photo…' : 'Prendre une photo'}</span>
-        </FileButton>
-        <FileButton className="source" label="Importer une photo" onFile={(f) => !busy && traiter(f, ok)}>
-          <Icon name="gallery" size={48} sw={1.4} />
-          <span>Importer une photo</span>
         </FileButton>
       </div>
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
@@ -312,7 +314,7 @@ export function Reglages() {
           ) : (
             <div className="col">
               <h2 className="h2">Quelle lumière sur place ?</h2>
-              <p className="lead">Cette photo ne contient pas ses données de prise de vue (capture d’écran ou image reçue par messagerie).</p>
+              <p className="lead">Cette photo ne contient pas ses données de prise de vue : indiquez la lumière pour obtenir vos réglages.</p>
               <ChoixLumiere />
             </div>
           )}

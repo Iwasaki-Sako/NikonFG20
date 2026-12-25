@@ -174,10 +174,9 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .voir { display: block; width: 100%; padding: 0; border: 0; background: none; }
 .sur-photo { position: absolute; bottom: 10px; left: 10px; min-height: 44px; border: 0; border-radius: var(--radius-pill); padding: 0 14px; background: rgba(14, 14, 14, .88); font-weight: 500; font-size: 13px; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- Prendre ou importer ---------- */
+/* ---------- Prendre la photo ---------- */
 .sources { flex: 1; display: grid; gap: 14px; align-content: center; }
-.source { height: clamp(150px, 26dvh, 220px); border: 1.5px solid var(--border); border-radius: 24px; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 19px; font-weight: 600; }
-.source.principale { background: var(--accent); border-color: var(--accent); color: #141413; }
+.source { width: min(100%, 520px); height: clamp(200px, 38dvh, 340px); justify-self: center; border: 0; border-radius: 24px; background: var(--accent); color: #141413; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 19px; font-weight: 600; }
 .sources[aria-busy='true'] .source { opacity: .6; }
 
 /* ---------- Réglages ---------- */
@@ -207,8 +206,6 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .conseils p { margin: 0; font-size: 14px; }
 .conseils .card { gap: 6px; }
 @media (min-width: 600px) {
-  .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
-  .source { height: min(280px, 50dvh); }
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
   .principal { justify-content: flex-start; gap: 14px; }
   .scene { --vf-h: clamp(220px, 100dvh - 640px, 46dvh); }
@@ -243,15 +240,19 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .albums { display: grid; gap: 10px; }
 @media (min-width: 600px) { .film-list, .albums { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 .film { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 7px 12px 7px 8px; border-radius: var(--radius-card); border: 1px solid var(--border); background: transparent; text-align: left; }
-.album { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); text-align: left; }
+.album { position: relative; display: grid; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.album .ouvrir { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 14px; border: 0; border-radius: 18px; background: none; text-align: left; }
+.album .meta { padding-right: 40px; }
+.album .icon-btn { position: absolute; top: 9px; right: 6px; color: var(--text-muted); }
+.avancee { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
 .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .nom { font-weight: 600; font-size: 14px; }
 .album .nom { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
 .lat { font-size: 12px; line-height: 1.35; color: var(--text-muted); }
 .compte { font-size: 13px; color: var(--text-2); white-space: nowrap; }
-.jauge { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.jauge { flex: 1; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .jauge i { display: block; height: 100%; background: var(--accent); }
-.film:active, .album:active, .option:active { background: var(--accent-surface); }
+.film:active, .album .ouvrir:active, .option:active { background: var(--accent-surface); }
 .iso-pill { flex-shrink: 0; width: 70px; text-align: center; padding: 7px 0; border-radius: 8px; font: 700 13px var(--f-mono); color: #141413; }
 .iso-pill.nb { background: #ece3cf; }
 .iso-pill.couleur { background: var(--accent); }

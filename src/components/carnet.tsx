@@ -194,7 +194,7 @@ async function supprimerVue(v: Vue) {
 }
 
 export async function supprimerAlbum(p: Pellicule, nb: number) {
-  const detail = nb ? ` et ses ${nb} vue${nb > 1 ? 's' : ''}` : '';
+  const detail = nb ? (nb > 1 ? ` et ses ${nb} vues` : ' et sa vue') : '';
   if (!window.confirm(`Supprimer l’album « ${nomAlbum(p)} »${detail} ? Cette action est définitive.`)) return false;
   await db.transaction('rw', db.vues, db.pellicules, async () => {
     await db.vues.where('pelliculeId').equals(p.id!).delete();

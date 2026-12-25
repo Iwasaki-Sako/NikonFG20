@@ -9,7 +9,6 @@ const paths = {
   logo: <><circle cx="12" cy="12" r="9.5" /><circle cx="12" cy="12" r="3.8" /><path d="M12 2.5v3.4M12 18.1v3.4M2.5 12h3.4M18.1 12h3.4" /></>,
   offline: <><path d="M3 3l18 18" /><path d="M8.5 16.5a5 5 0 0 1 7 0M5 12.6a10 10 0 0 1 4.2-2.4M14.8 10.2A10 10 0 0 1 19 12.6M2 8.8a15 15 0 0 1 4.4-2.7M12 20h.01" /></>,
   bars: <path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5" />,
-  gallery: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="M21 17l-5-5-9 8" /></>,
   notebook: <path d="M4 5h16M4 12h16M4 19h10" />,
   back: <path d="M15 5l-7 7 7 7" />,
   warn: <><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 17v.5" /></>,
@@ -105,7 +104,7 @@ export function Toaster() {
   );
 }
 
-/** Import d'une photo (appareil ou galerie) → analyse → store + historique local. */
+/** Photo prise → analyse → store + historique local. */
 export function useImport() {
   const setPhoto = useApp((s) => s.setPhoto);
   const [busy, setBusy] = useState(false);

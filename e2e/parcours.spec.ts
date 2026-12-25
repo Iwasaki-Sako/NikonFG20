@@ -286,6 +286,37 @@ test('sauvegarder puis restaurer : tout revient, sans doublon', async ({ page })
   await expect(page.getByText('n’est pas une sauvegarde')).toBeVisible();
 });
 
+test('un album se supprime depuis l’accueil, avec confirmation', async ({ page }) => {
+  await jusquAuxReglages(page);
+  await bouton(page, 'Noter la vue').click();
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await bouton(page, 'Retour aux albums').click();
+  await creer(page, 'Portraits en noir et blanc', /Tri-X/);
+  await expect(page.locator('main input[type=file]')).toHaveCount(1);
+  await expect(bouton(page, /Importer/)).toHaveCount(0);
+  await page.screenshot({ path: `test-results/photo-${page.viewportSize()!.width}.png` });
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await bouton(page, 'Retour aux albums').click();
+  await expect(page.locator('.album')).toHaveCount(2);
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/albums-${page.viewportSize()!.width}.png` });
+  let question = '';
+  page.once('dialog', (d) => {
+    question = d.message();
+    void d.dismiss();
+  });
+  await bouton(page, 'Supprimer l’album Lac').click();
+  expect(question).toContain('« Lac » et sa vue');
+  await expect(page.locator('.album')).toHaveCount(2);
+  page.once('dialog', (d) => d.accept());
+  await bouton(page, 'Supprimer l’album Lac').click();
+  await expect(page.getByText('Album supprimé')).toBeVisible();
+  await expect(page.locator('.album')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('.album')).toHaveCount(1);
+  await expect(page.locator('.album')).toContainText('Portraits en noir et blanc');
+});
+
 test('accueil : titre, mode d’emploi, albums, bouton de création', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Posemètre FG-20' })).toBeVisible();
@@ -340,7 +371,7 @@ test.describe('transitions', () => {
     expect(recule(await figer(page, 'Nouvelle photo'))).toBe(true);
     await image('1-nouvelle-photo');
     await finir(page);
-    await expect(bouton(page, 'Importer une photo')).toBeVisible();
+    await expect(bouton(page, 'Prendre une photo')).toBeVisible();
     expect(recule(await figer(page, 'Retour aux vues'))).toBe(true);
     await finir(page);
     expect(recule(await figer(page, 'Retour aux albums'))).toBe(true);

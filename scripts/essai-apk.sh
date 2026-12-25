@@ -52,7 +52,7 @@ toucher 'Nouvel album'
 voir 'Nom de l'
 toucher 'Choisir la pellicule'
 toucher 'Ilford HP5'
-voir 'Importer une photo'
+voir 'Prendre une photo'
 adb shell pm grant "$id" android.permission.CAMERA
 toucher 'Prendre une photo'; sleep 5
 devant=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | tr -d '\r')
@@ -61,7 +61,7 @@ for _ in 1 2 3 4; do
   adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -q "$id" && break
   adb shell input keyevent 4; sleep 2
 done
-voir 'Importer une photo'
+voir 'Prendre une photo'
 # bouton retour : l'album, puis la liste
 adb shell input keyevent 4; voir 'Nouvelle vue'
 adb shell input keyevent 4; voir 'Mes albums'
