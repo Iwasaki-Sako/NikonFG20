@@ -11,7 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        // appli toujours sombre : icônes de statut claires, quel que soit le thème du téléphone
+        // appli toujours sombre : icÃ´nes de statut claires, quel que soit le thÃ¨me du tÃ©lÃ©phone
         SystemBarStyle sombre = SystemBarStyle.dark(Color.TRANSPARENT);
         EdgeToEdge.enable(this, sombre, sombre);
     }
