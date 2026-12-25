@@ -23,22 +23,9 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Clé de signature stable fournie par les secrets GitHub (voir README) ; sinon clé debug.
-    def ksFile = System.getenv("ANDROID_KEYSTORE_FILE")
-    signingConfigs {
-        if (ksFile) {
-            stable {
-                storeFile file(ksFile)
-                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: "posemetre"
-                keyPassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            }
-        }
-    }
     buildTypes {
         release {
-            if (ksFile) signingConfig signingConfigs.stable
-            else signingConfig signingConfigs.debug
+            // signé ensuite par scripts/signer-apk.py
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

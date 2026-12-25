@@ -32,6 +32,8 @@ interface Etat {
   aller: (e: Etape) => void;
   ouvrirFeuille: (f: Feuille) => void;
   retour: () => void;
+  /** depuis les réglages : directement aux vues de l'album */
+  retourAlbum: () => void;
   setNomNeuf: (n: string | null) => void;
   setPhoto: (p: PhotoAnalysee | null) => void;
   setLumiere: (l: Lumiere) => void;
@@ -97,6 +99,12 @@ export const useApp = create<Etat>()(
         const etape = get().feuille ? get().etape : PARENT[get().etape];
         history.replaceState({ etape, feuille: '', prof: 0 } satisfies EtatHistorique, '');
         set({ etape, feuille: '' });
+      },
+      // historique : … album (ou choix du film, converti en album), photo, réglages
+      retourAlbum: () => {
+        if (profondeur() > 1) return history.go(-2);
+        history.replaceState({ etape: 'album', feuille: '', prof: 0 } satisfies EtatHistorique, '');
+        set({ etape: 'album', feuille: '' });
       },
       setNomNeuf: (nomNeuf) => set({ nomNeuf }),
       // sans EXIF, « auto » ne donne aucune lumière : l'écran demande de la choisir

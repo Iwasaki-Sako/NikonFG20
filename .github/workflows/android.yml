@@ -1,5 +1,5 @@
-# Construit l'APK et le range dans la release « apk ».
-# L'APK n'est déposé QUE si le dépôt est privé et la clé de signature configurée.
+# Construit l'APK, l'essaie sur un téléphone simulé, puis le dépose CHIFFRÉ dans la branche « apk ».
+# La signature définitive se fait hors de GitHub (scripts/livrer-apk.sh) : aucun secret ici.
 name: Construire l'APK Android
 
 on:
@@ -35,56 +35,36 @@ jobs:
           BASE_PATH: /
       - run: npx cap sync android
 
-      - name: Préparer la clé de signature
-        env:
-          CLE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          MDP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: |
-          f="$RUNNER_TEMP/cle.p12"
-          if [ -n "$CLE" ] && [ -n "$MDP" ]; then
-            printf '%s' "$CLE" | base64 -d > "$f"
-            openssl pkcs12 -in "$f" -passin env:MDP -noout || { echo "::error::Clé ou mot de passe incorrect : recopiez les deux secrets."; exit 1; }
-            echo "CLE_STABLE=oui" >> "$GITHUB_ENV"
-          else
-            # clé jetable, pour vérifier que tout se construit ; cet APK n'est jamais déposé
-            MDP=essai-jetable
-            openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=essai" -keyout "$RUNNER_TEMP/k.pem" -out "$RUNNER_TEMP/c.pem"
-            openssl pkcs12 -export -name posemetre -inkey "$RUNNER_TEMP/k.pem" -in "$RUNNER_TEMP/c.pem" -out "$f" -passout "pass:$MDP"
-            echo "CLE_STABLE=non" >> "$GITHUB_ENV"
-            echo "ANDROID_KEYSTORE_PASSWORD=$MDP" >> "$GITHUB_ENV"
-          fi
-          echo "ANDROID_KEYSTORE_FILE=$f" >> "$GITHUB_ENV"
-
-      - name: Construire et signer
+      - name: Construire
         working-directory: android
-        env:
-          MDP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ "$CLE_STABLE" = oui ]; then export ANDROID_KEYSTORE_PASSWORD="$MDP"; fi
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/gradle.log" || true
-          apk=app/build/outputs/apk/release/app-release.apk
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
           if [ ! -f "$apk" ]; then
             echo "::error::$(grep -A12 -E 'What went wrong|error:|ERROR:' "$RUNNER_TEMP/gradle.log" | head -30 | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
             exit 1
           fi
-          cp "$apk" "$GITHUB_WORKSPACE/posemetre-fg20.apk"
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$bt/apksigner" verify --verbose "$apk" | head -5
-          echo "::notice::APK $(du -k "$apk" | cut -f1) ko, $("$bt/aapt" dump badging "$apk" | head -1)"
+          cp "$apk" "$RUNNER_TEMP/brut.apk"
 
-      - name: Essayer l'APK sur un téléphone Android simulé
-        run: bash scripts/essai-apk.sh posemetre-fg20.apk
-
-      - name: Déposer l'APK (dépôt privé uniquement)
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Signer avec une clé jetable et contrôler
         run: |
-          prive=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)
-          if [ "$prive" != true ]; then echo "::warning::Dépôt public : APK construit et testé, mais non déposé."; exit 0; fi
-          if [ "$CLE_STABLE" != oui ]; then echo "::error::Clé de signature absente : ajoutez les secrets ANDROID_KEYSTORE_BASE64 et ANDROID_KEYSTORE_PASSWORD."; exit 1; fi
-          gh release delete apk --yes --cleanup-tag || true
-          gh release create apk posemetre-fg20.apk \
-            --title "Posemètre FG-20, version 1.0.$GITHUB_RUN_NUMBER" \
-            --notes "Sur le téléphone : touchez posemetre-fg20.apk, puis ouvrez-le pour l'installer." \
-            --target "$GITHUB_SHA" --latest
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:3072 -nodes -days 30 -subj "/CN=essai" -keyout k.pem -out c.pem 2>/dev/null
+          python3 "$GITHUB_WORKSPACE/scripts/signer-apk.py" brut.apk essai.apk k.pem c.pem
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --verbose --min-sdk-version 26 essai.apk > v.txt 2>&1 || { echo "::error::$(head -5 v.txt | tr '\n' ' ')"; exit 1; }
+          "$bt/zipalign" -c -P 16 4 essai.apk || { echo "::error::APK mal aligné"; exit 1; }
+          echo "::notice::$(head -3 v.txt | tr '\n' ' ') $(du -k essai.apk | cut -f1) ko, $("$bt/aapt" dump badging essai.apk | head -1)"
+
+      - name: Essayer sur un téléphone Android simulé
+        timeout-minutes: 12
+        run: bash scripts/essai-apk.sh "$RUNNER_TEMP/essai.apk"
+
+      - name: Déposer l'APK chiffré
+        run: |
+          mkdir "$RUNNER_TEMP/b" && cd "$RUNNER_TEMP/b"
+          openssl cms -encrypt -binary -aes256 -outform DER -in ../brut.apk -out posemetre.apk.chiffre "$GITHUB_WORKSPACE/scripts/livraison.crt"
+          echo "1.0.$GITHUB_RUN_NUMBER $GITHUB_SHA" > version.txt
+          git init -q -b apk && git add . && git -c user.name=construction -c user.email=actions@github.com commit -qm "APK 1.0.$GITHUB_RUN_NUMBER"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" apk

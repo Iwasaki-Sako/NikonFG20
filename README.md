@@ -4,14 +4,11 @@ Application Android qui calcule ISO, ouverture et vitesse pour un **Nikon FG-20*
 
 ## Obtenir l'APK
 
-Chaque envoi sur `main` lance `.github/workflows/android.yml` : tests, construction, essai sur un téléphone simulé, puis dépôt de `posemetre-fg20.apk` dans **Releases → apk**.
+Chaque envoi sur `main` lance `.github/workflows/android.yml` : tests, construction, essai sur un téléphone simulé, puis dépôt de l'APK chiffré dans la branche `apk`.
 
-Le dépôt de l'APK demande :
+Ensuite, sur le PC qui détient la clé de signature : `bash scripts/livrer-apk.sh <dossier de la clé> <dossier de sortie>`. Le script récupère l'APK, le déchiffre et le signe.
 
-- un dépôt GitHub **privé** (Settings → General → Danger Zone) : seul le propriétaire connecté peut alors télécharger ;
-- deux secrets (Settings → Secrets and variables → Actions) : `ANDROID_KEYSTORE_BASE64` (fichier PKCS12 encodé en base64, alias `posemetre`) et `ANDROID_KEYSTORE_PASSWORD`.
-
-La clé de signature n'est jamais dans le dépôt. Sans elle, une nouvelle version ne peut pas s'installer par-dessus l'ancienne : gardez-en une copie.
+La clé n'est jamais dans le dépôt. Sans elle, une nouvelle version ne peut pas s'installer par-dessus l'ancienne : gardez-en une copie.
 
 ## Développer
 

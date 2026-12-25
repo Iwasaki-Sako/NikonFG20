@@ -77,11 +77,25 @@ test('parcours complet : album → pellicule → photo → réglages → vue not
   await sansDebord(page);
   await bouton(page, 'Noter la vue').click();
   await expect(page.getByText('Vue 1 notée')).toBeVisible();
-  await expect(page.getByLabel('1 vue sur 36')).toBeVisible();
-  await expect(bouton(page, 'Prendre une photo').first()).toBeVisible();
-  // annuler
+  await expect(page.getByText('1 / 36 ·')).toBeVisible();
+  // on reste sur place : autre vue à partir de la même photo
+  await bouton(page, 'Tout net').click();
+  await bouton(page, 'Noter la vue 2').click();
+  await expect(page.getByText('Vue 2 notée')).toBeVisible();
+  await expect(page.getByText('2 / 36 ·')).toBeVisible();
   await bouton(page, 'Annuler').click();
-  await expect(page.getByLabel('0 vue sur 36')).toBeVisible();
+  await expect(page.getByText('1 / 36 ·')).toBeVisible();
+  await expect(bouton(page, 'Noter la vue 2')).toBeVisible();
+  // nouvelle photo, dans le même album
+  await bouton(page, 'Nouvelle photo').click();
+  await expect(bouton(page, 'Prendre une photo').first()).toBeVisible();
+  await expect(page.getByLabel('1 vue sur 36')).toBeVisible();
+  await importer(page, await jpeg(page));
+  // retour direct à l'album, puis à la liste
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await expect(page.locator('.entry')).toHaveCount(1);
+  await page.goBack();
+  await expect(page.locator('.album')).toHaveCount(1);
 });
 
 test('la lumière est lue dans l’EXIF de la photo', async ({ page }) => {

@@ -28,7 +28,12 @@ export function usePellicule() {
     undefined,
   );
   const nb = useLive(async () => (pelliculeId ? db.vues.where('pelliculeId').equals(pelliculeId).count() : 0), [pelliculeId], 0);
-  return { pellicule, nb };
+  const prochain = useLive(
+    async () => (pelliculeId ? Math.max(0, ...(await db.vues.where('pelliculeId').equals(pelliculeId).toArray()).map((v) => v.numero)) + 1 : 1),
+    [pelliculeId],
+    1,
+  );
+  return { pellicule, nb, prochain };
 }
 
 export const nomAlbum = (p: Pellicule) => p.nom ?? `${p.filmNom}, ${new Date(p.debut).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;

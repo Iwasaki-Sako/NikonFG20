@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
 # Installe l'APK sur un émulateur, ouvre l'appli et crée un album.
-set -uo pipefail
+set -u
 apk=$1; id=io.github.iwasakisako.posemetre
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$(ls -d "$ANDROID_HOME"/cmdline-tools/* | sort -V | tail -1)/bin:$PATH"
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
 image='system-images;android-35;google_apis;x86_64'
 echec() {
-  journal=$(adb logcat -d 2>/dev/null | grep -E 'AndroidRuntime|Capacitor|chromium.*(Error|Uncaught)' | tail -12)
+  journal=$(tail -3 /tmp/emu.log 2>/dev/null; timeout 15 adb logcat -d 2>/dev/null | grep -E 'AndroidRuntime|Capacitor|chromium.*(Error|Uncaught)' | tail -12)
   vu=$(grep -oE '(text|content-desc)="[^"]+"' /tmp/ecran.xml 2>/dev/null | head -25 | tr '\n' ' ')
   msg=$(printf '%s\nVu : %s\n%s' "$1" "$vu" "$journal" | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
-  echo "::error::$msg"; adb emu kill >/dev/null 2>&1; exit 1
+  echo "::error::$msg"; timeout 10 adb emu kill >/dev/null 2>&1; exit 1
 }
 sudo chmod 666 /dev/kvm 2>/dev/null
 yes 2>/dev/null | sdkmanager "$image" emulator platform-tools >/dev/null || echec "image Android indisponible"
 echo no | avdmanager create avd -n essai -k "$image" --force >/dev/null || echec "création de l'émulateur"
 emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated >/tmp/emu.log 2>&1 &
-timeout 300 adb wait-for-device || echec "émulateur muet"
+timeout 120 adb wait-for-device || echec "émulateur muet"
 for _ in $(seq 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+[ "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || echec "l'émulateur ne démarre pas"
 adb shell input keyevent 82; adb shell settings put global window_animation_scale 0
 
 voir() { # attend un texte à l'écran (ou échoue)
-  for _ in $(seq 25); do
-    adb shell uiautomator dump /sdcard/e.xml >/dev/null 2>&1 && adb pull /sdcard/e.xml /tmp/ecran.xml >/dev/null 2>&1
+  for _ in $(seq 12); do
+    timeout 20 adb shell uiautomator dump /sdcard/e.xml >/dev/null 2>&1 && adb pull /sdcard/e.xml /tmp/ecran.xml >/dev/null 2>&1
     grep -q "$1" /tmp/ecran.xml 2>/dev/null && return 0
     # boîtes « l'appli système ne répond pas » de l'émulateur
     grep -q 'aerr_wait' /tmp/ecran.xml 2>/dev/null && adb shell input keyevent 66
@@ -69,4 +70,4 @@ voir 'Album du'
 toucher 'Sauvegarder'; sleep 4
 adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -qiE 'chooser|resolver|intentresolver' || echec "le menu de partage ne s'ouvre pas"
 echo "::notice::Essai réussi : ouverture, album, appareil photo, bouton retour, conservation, partage."
-adb emu kill >/dev/null 2>&1; exit 0
+timeout 10 adb emu kill >/dev/null 2>&1; exit 0

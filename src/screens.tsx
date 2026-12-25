@@ -8,29 +8,34 @@ import type { Film } from './domain/films';
 import { FILTRES, LIBELLES_LUMIERE } from './domain/presets';
 import { formatEV, tousLesFilms, useApp, useFilm, useIso, useResultat, useScene } from './store';
 
-function Retour({ label }: { label: string }) {
+function Retour({ label, onClick }: { label: string; onClick?: () => void }) {
   const retour = useApp((s) => s.retour);
   return (
-    <button type="button" className="icon-btn retour" aria-label={label} onClick={retour}>
+    <button type="button" className="icon-btn retour" aria-label={label} onClick={onClick ?? retour}>
       <Icon name="back" size={24} sw={2} />
     </button>
   );
 }
 
-function EnteteAlbum({ retour, children }: { retour: string; children?: ReactNode }) {
+/** children remplace le compteur, qui passe alors sous le titre */
+function EnteteAlbum({ retour, versAlbum, children }: { retour: string; versAlbum?: () => void; children?: ReactNode }) {
   const film = useFilm();
   const iso = useIso();
   const { pellicule, nb } = usePellicule();
   return (
     <header className="topbar">
-      <Retour label={retour} />
+      <Retour label={retour} onClick={versAlbum} />
       <div className="titre-album">
         <h1>{pellicule ? nomAlbum(pellicule) : ' '}</h1>
-        <span>{film.nom.replace(' 100–400', '')} · ISO {iso}</span>
+        <span>
+          {children ? `${nb} / ${pellicule?.poses ?? 36} · ` : ''}
+          {film.nom.replace(' 100–400', '')} · ISO {iso}
+        </span>
       </div>
       <HorsLigne />
+      {children ?? (
       <span className="pilule fixe" aria-label={`${nb} ${nb > 1 ? 'vues' : 'vue'} sur ${pellicule?.poses ?? 36}`}>{nb} / {pellicule?.poses ?? 36}</span>
-      {children}
+      )}
     </header>
   );
 }
@@ -243,7 +248,8 @@ export function Reglages() {
   const wide = useWide();
   const r = useResultat();
   const scene = useScene();
-  const { photo, lumiere, filtreId, feuille, ouvrirFeuille, retour } = useApp();
+  const { photo, lumiere, filtreId, feuille, ouvrirFeuille, retour, retourAlbum } = useApp();
+  const { prochain } = usePellicule();
   const enCours = useRef(false);
   const filtre = FILTRES.find((f) => f.id === filtreId);
 
@@ -254,7 +260,6 @@ export function Reglages() {
       const v = await noterVue(r);
       if (!v) return;
       toast(`Vue ${v.numero} notée`, { label: 'Annuler', faire: v.annuler });
-      retour();
     } catch (e) {
       console.error(e);
       toast('Vue non enregistrée : stockage indisponible');
@@ -265,7 +270,9 @@ export function Reglages() {
 
   return (
     <main className="screen reglages">
-      <EnteteAlbum retour="Retour à la photo" />
+      <EnteteAlbum retour="Retour aux vues de l’album" versAlbum={retourAlbum}>
+        <button type="button" className="pilule ambre" onClick={retour}>Nouvelle photo</button>
+      </EnteteAlbum>
       <div className="colonnes">
         <div className="col principal">
           <div className="scene">
@@ -276,11 +283,10 @@ export function Reglages() {
             )}
             {scene && (
               <button type="button" className="sur-photo" onClick={() => ouvrirFeuille('lumiere')}>
-                {lumiere === 'auto' ? 'Lumière' : LIBELLES_LUMIERE[lumiere].replace(' éclairé', '')} · {formatEV(scene.ev)}
+                {lumiere === 'auto' ? 'Lumière' : LIBELLES_LUMIERE[lumiere]} · {formatEV(scene.ev)}
                 {filtre && filtre.facteur > 1 ? ` · ${filtre.nom}` : ''}
               </button>
             )}
-            <button type="button" className="sur-photo ambre" onClick={retour}>Nouvelle photo</button>
           </div>
           {r ? (
             <>
@@ -288,7 +294,7 @@ export function Reglages() {
               <ResultatSouhaite />
               {!wide && <Astuce />}
               <Reglage r={r} />
-              <button type="button" className="btn primary" onClick={noter}>Noter la vue</button>
+              <button type="button" className="btn primary" onClick={noter}>Noter la vue {prochain}</button>
             </>
           ) : (
             <div className="col">

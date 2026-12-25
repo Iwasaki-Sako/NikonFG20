@@ -72,6 +72,7 @@ button { cursor: pointer; }
 .titre-album h1 { margin: 0; font: 700 18px/1.25 var(--f-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .titre-album span { display: block; font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pilule { min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: transparent; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.pilule.ambre { background: var(--accent); border-color: var(--accent); color: #141413; font-size: 13px; font-weight: 600; flex-shrink: 0; }
 .pilule.fixe { min-height: 32px; padding: 0 12px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; flex-shrink: 0; }
 .h1 { margin: 0; font: 700 26px/1.15 var(--f-title); }
 .lead { margin: 0; font-size: 14px; color: var(--text-muted); }
@@ -138,12 +139,11 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .metering { position: absolute; left: 50%; top: 50%; width: 50cqmin; height: 50cqmin; transform: translate(-50%, -50%); border: 1.5px dashed var(--accent-hover); border-radius: 50%; pointer-events: none; }
 .scene { position: relative; --vf-h: clamp(190px, 100dvh - 640px, 46dvh); min-height: 60px; background: var(--bg-deep); border-radius: 16px; overflow: hidden; }
 .voir { display: block; width: 100%; padding: 0; border: 0; background: none; }
-.sur-photo { position: absolute; bottom: 10px; left: 10px; min-height: 44px; border: 0; border-radius: var(--radius-pill); padding: 0 14px; background: rgba(14, 14, 14, .88); font-weight: 500; font-size: 13px; max-width: calc(100% - 158px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sur-photo.ambre { left: auto; right: 10px; max-width: none; background: var(--accent); color: #141413; font-weight: 600; }
+.sur-photo { position: absolute; bottom: 10px; left: 10px; min-height: 44px; border: 0; border-radius: var(--radius-pill); padding: 0 14px; background: rgba(14, 14, 14, .88); font-weight: 500; font-size: 13px; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Prendre ou importer ---------- */
-.sources { flex: 1; display: grid; gap: 14px; grid-template-rows: 3fr 2fr; }
-.source { min-height: 180px; border: 1.5px solid var(--border); border-radius: 24px; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 19px; font-weight: 600; }
+.sources { flex: 1; display: grid; gap: 14px; align-content: center; }
+.source { height: clamp(150px, 26dvh, 220px); border: 1.5px solid var(--border); border-radius: 24px; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 19px; font-weight: 600; }
 .source.principale { background: var(--accent); border-color: var(--accent); color: #141413; }
 .sources[aria-busy='true'] .source { opacity: .6; }
 
@@ -174,8 +174,8 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .conseils p { margin: 0; font-size: 14px; }
 .conseils .card { gap: 6px; }
 @media (min-width: 600px) {
-  .sources { grid-template-rows: none; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
-  .source { height: min(400px, 60dvh); }
+  .sources { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
+  .source { height: min(280px, 50dvh); }
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
   .principal { justify-content: flex-start; gap: 14px; }
   .scene { --vf-h: clamp(220px, 100dvh - 640px, 46dvh); }
