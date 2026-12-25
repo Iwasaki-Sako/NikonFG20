@@ -1,25 +1,17 @@
 # Posemètre FG-20
 
-Application web progressive (PWA) qui calcule ISO, ouverture et vitesse pour un **Nikon FG-20** avec un **Nikkor 50 mm f/1.8**, à partir d'une photo prise au téléphone. Tout le calcul se fait sur le téléphone, sans réseau. Mise en page adaptée au **Galaxy Fold 5** plié (écran externe) et déplié (écran interne).
+Application Android qui calcule ISO, ouverture et vitesse pour un **Nikon FG-20** avec un **Nikkor 50 mm f/1.8**, à partir d'une photo prise au téléphone. Tout le calcul se fait sur le téléphone, sans réseau. Mise en page adaptée au **Galaxy Z Fold 5** plié et déplié.
 
-Coût : **0 €**. Pas de Play Store, pas de serveur payant.
+## Obtenir l'APK
 
-## Installer sur le Galaxy Fold 5 (gratuit, via GitHub Pages)
+Chaque envoi sur `main` lance `.github/workflows/android.yml` : tests, construction, essai sur un téléphone simulé, puis dépôt de `posemetre-fg20.apk` dans **Releases → apk**.
 
-1. Créez un compte GitHub gratuit, puis un **nouveau dépôt** (par exemple `posemetre-fg20`, public).
-2. Envoyez **le contenu de ce dossier** à la racine du dépôt :
-   ```powershell
-   git init; git add .; git commit -m "Posemètre FG-20"; git branch -M main
-   git remote add origin https://github.com/<votre-compte>/posemetre-fg20.git
-   git push -u origin main
-   ```
-3. Sur GitHub : **Settings → Pages → Source : GitHub Actions**. Le workflow `.github/workflows/deploy.yml` lance les tests, construit l'app et la publie.
-4. Sur le Fold, ouvrez `https://<votre-compte>.github.io/posemetre-fg20/` dans **Chrome** (ou Samsung Internet), menu **⋮ → Ajouter à l'écran d'accueil / Installer l'application**.
-5. Ouvrez-la une fois avec du réseau : elle est ensuite **entièrement utilisable hors ligne**.
+Le dépôt de l'APK demande :
 
-Les mises à jour se font toutes seules : poussez sur `main`, l'app se met à jour au prochain lancement avec réseau.
+- un dépôt GitHub **privé** (Settings → General → Danger Zone) : seul le propriétaire connecté peut alors télécharger ;
+- deux secrets (Settings → Secrets and variables → Actions) : `ANDROID_KEYSTORE_BASE64` (fichier PKCS12 encodé en base64, alias `posemetre`) et `ANDROID_KEYSTORE_PASSWORD`.
 
-> Alternative sans compte Git : `npm run build`, puis glissez le dossier `dist/` sur https://app.netlify.com/drop (gratuit).
+La clé de signature n'est jamais dans le dépôt. Sans elle, une nouvelle version ne peut pas s'installer par-dessus l'ancienne : gardez-en une copie.
 
 ## Développer
 
@@ -31,8 +23,6 @@ npm run test:e2e   # tests d'écran plié / déplié / hors ligne (Playwright)
 npm run build      # version de production dans dist/
 ```
 
-Sur le réseau local en HTTP, le téléphone peut tester l'interface et l'appareil photo, mais le mode hors ligne (service worker) n'est actif qu'en HTTPS : utilisez GitHub Pages pour l'installer.
-
 ## Organisation
 
 | Fichier | Rôle |
@@ -41,12 +31,15 @@ Sur le réseau local en HTTP, le téléphone peut tester l'interface et l'appare
 | `src/domain/lens.ts` | Nikkor 50 f/1.8 : ouvertures, limite main levée |
 | `src/domain/exposure.ts` | Moteur d'exposition (fonctions pures) |
 | `src/domain/metering.ts` | Luminance linéaire, correction pondérée centrale, contraste, zones |
-| `src/domain/text.ts` | Analyse locale du texte libre → intentions |
+| `src/domain/synthese.ts` | Phrase et correction proposées sous les réglages |
 | `src/domain/presets.ts` | Lumière Soleil / Nuages / Ombre, filtres |
 | `src/data/films.json` | Catalogue de films (biais, réciprocité, push) |
 | `src/store.ts` | État du parcours (Zustand) persisté dans IndexedDB |
-| `src/db.ts` | Dexie : photos récentes, pellicules, vues du carnet |
+| `src/db.ts` | Dexie : photos récentes, albums, vues |
 | `src/screens.tsx` | Écrans pliés et dépliés |
+| `src/lib/natif.ts` | Bouton retour et partage de fichiers dans l'APK |
+| `src/lib/sauvegarde.ts` | Sauvegarde et restauration des albums |
+| `android/` | Projet Android (Capacitor) |
 
 ## Points à vérifier sur le terrain
 

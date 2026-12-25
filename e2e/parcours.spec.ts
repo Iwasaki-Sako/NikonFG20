@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const estDeplie = (page: Page) => (page.viewportSize()?.width ?? 0) >= 600;
@@ -243,4 +244,30 @@ test('les pellicules de l’ancienne version deviennent des albums, sans perte',
   await page.reload();
   await bouton(page, /Kodak Tri-X 400, 1 décembre.*1 \/ 36/).click();
   await expect(page.getByText('souvenir')).toBeVisible();
+});
+
+test('sauvegarder puis restaurer : tout revient, sans doublon', async ({ page }) => {
+  await jusquAuxReglages(page);
+  await bouton(page, 'Noter la vue').click();
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await bouton(page, 'Retour aux albums').click();
+  const attente = page.waitForEvent('download');
+  await bouton(page, 'Sauvegarder').click();
+  const fichier = await (await attente).path();
+  const buffer = readFileSync(fichier);
+  expect(buffer.toString()).toContain('data:image');
+  const restaurer = (b: Buffer) => page.locator('input[type=file]').setInputFiles({ name: 's.json', mimeType: 'application/json', buffer: b });
+  await restaurer(buffer);
+  await expect(page.getByText('Tout est déjà là')).toBeVisible();
+  page.on('dialog', (d) => d.accept());
+  await bouton(page, /Lac.*1 \/ 36/).click();
+  await bouton(page, 'Supprimer l’album').click();
+  await expect(page.locator('.album')).toHaveCount(0);
+  await restaurer(buffer);
+  await expect(page.getByText('Restauré : 1 album, 1 vue')).toBeVisible();
+  await bouton(page, /Lac.*1 \/ 36/).click();
+  await expect(page.locator('.entry img')).toHaveCount(1);
+  await page.goBack();
+  await restaurer(Buffer.from('{"a":1}'));
+  await expect(page.getByText('n’est pas une sauvegarde')).toBeVisible();
 });

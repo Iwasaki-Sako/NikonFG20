@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.iwasakisako.posemetre",
+  "appName": "Posemètre FG-20",
+  "webDir": "dist",
+  "backgroundColor": "#121211",
+  "android": { "backgroundColor": "#121211" },
+  "plugins": {
+    "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" }
+  }
+}

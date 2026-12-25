@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { NATIF } from '../lib/natif';
 import { useApp } from '../store';
 import { db } from '../db';
 import { analyserFichier, type PhotoAnalysee } from '../lib/image';
@@ -144,9 +145,12 @@ export function FileButton({
   onFile,
   className,
   label,
+  tout,
   children,
 }: {
   capture?: boolean;
+  /** accepte tout fichier, pas seulement les images */
+  tout?: boolean;
   onFile: (f: File | undefined) => void;
   className?: string;
   label: string;
@@ -161,7 +165,7 @@ export function FileButton({
       <input
         ref={ref}
         type="file"
-        accept="image/*"
+        accept={tout ? undefined : 'image/*'}
         {...(capture ? { capture: 'environment' as const } : {})}
         className="sr-only"
         tabIndex={-1}
@@ -241,6 +245,7 @@ if (typeof window !== 'undefined') {
 }
 
 const estInstallee = () =>
+  NATIF ||
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 

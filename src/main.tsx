@@ -10,8 +10,11 @@ import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-700.css';
 import './styles.css';
 import App from './App';
+import { brancherRetour, NATIF } from './lib/natif';
 
-registerSW({ immediate: true });
+// Dans l'APK les fichiers sont embarqués : pas de service worker.
+if (!NATIF) registerSW({ immediate: true });
+brancherRetour();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

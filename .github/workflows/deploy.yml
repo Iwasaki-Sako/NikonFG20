@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   build:
+    # dépôt privé : plus de version navigateur, seul l'APK est construit (android.yml)
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

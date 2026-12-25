@@ -5,6 +5,8 @@ import { formatVitesse, LIBELLES_INTENTION, type Resultat } from '../domain/expo
 import type { Film } from '../domain/films';
 import { borneIso } from '../domain/iso';
 import { FILTRES } from '../domain/presets';
+import { enregistrerFichier } from '../lib/natif';
+import { creerSauvegarde, restaurer } from '../lib/sauvegarde';
 import { sceneDepuis, useApp } from '../store';
 import { Icon, toast } from './ui';
 
@@ -150,32 +152,34 @@ function FormulaireVue({ vue, fermer }: { vue: Vue; fermer: () => void }) {
 
 // ---------- Export ----------
 
-function telecharger(nom: string, contenu: string, type: string) {
-  const url = URL.createObjectURL(new Blob([contenu], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nom;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 const COLONNES: (keyof Vue)[] = ['pelliculeId', 'numero', 'date', 'filmNom', 'isoEff', 'ouverture', 'vitesse', 'evScene', 'filtre', 'intentions', 'texte', 'note', 'lieu', 'lat', 'lon'];
 
-export async function exporter(format: 'json' | 'csv') {
-  const vues = await db.vues.orderBy('date').toArray();
-  const pellicules = await db.pellicules.toArray();
-  const jour = new Date().toISOString().slice(0, 10);
-  if (format === 'json') {
-    const sansImages = vues.map(({ miniature, ...v }) => (void miniature, v));
-    telecharger(`carnet-fg20-${jour}.json`, JSON.stringify({ pellicules, vues: sansImages }, null, 2), 'application/json');
-  } else {
-    const esc = (x: unknown) => {
-      const s = Array.isArray(x) ? x.join(' | ') : x === undefined || (typeof x === 'number' && isNaN(x)) ? '' : String(x);
-      return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    const lignes = [COLONNES.join(';'), ...vues.map((v) => COLONNES.map((c) => esc(v[c])).join(';'))];
-    telecharger(`carnet-fg20-${jour}.csv`, '﻿' + lignes.join('\n'), 'text/csv');
+const jour = () => new Date().toISOString().slice(0, 10);
+
+export async function sauvegarder() {
+  await enregistrerFichier(`posemetre-sauvegarde-${jour()}.json`, await creerSauvegarde(), 'application/json');
+}
+
+export async function restaurerFichier(f: File | undefined) {
+  if (!f) return;
+  try {
+    const { albums, vues } = await restaurer(await f.text());
+    const s = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+    toast(albums || vues ? `Restauré : ${s(albums, 'album')}, ${s(vues, 'vue')}` : 'Tout est déjà là');
+  } catch (e) {
+    console.error(e);
+    toast('Ce fichier n’est pas une sauvegarde du Posemètre');
   }
+}
+
+export async function exporterTableau() {
+  const vues = await db.vues.orderBy('date').toArray();
+  const esc = (x: unknown) => {
+    const s = Array.isArray(x) ? x.join(' | ') : x === undefined || (typeof x === 'number' && isNaN(x)) ? '' : String(x);
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lignes = [COLONNES.join(';'), ...vues.map((v) => COLONNES.map((c) => esc(v[c])).join(';'))];
+  await enregistrerFichier(`posemetre-vues-${jour()}.csv`, '\uFEFF' + lignes.join('\n'), 'text/csv');
 }
 
 async function supprimerVue(v: Vue) {

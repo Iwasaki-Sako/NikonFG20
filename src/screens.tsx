@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { creerAlbum, exporter, FicheVue, ListeVues, nomAlbum, noterVue, supprimerAlbum, useLive, usePellicule } from './components/carnet';
+import { creerAlbum, exporterTableau, FicheVue, ListeVues, nomAlbum, noterVue, restaurerFichier, sauvegarder, supprimerAlbum, useLive, usePellicule } from './components/carnet';
 import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
 import { Astuce, Conseils, Reglage } from './components/reglages';
 import { FileButton, HorsLigne, Icon, InstallBanner, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
@@ -79,13 +79,11 @@ export function Albums() {
           </button>
         ))}
       </div>
-      {!!albums?.length && (
-        <div className="ligne centre">
-          <span className="muted">Exporter tout :</span>
-          <button type="button" className="link" onClick={() => exporter('csv')}>CSV</button>
-          <button type="button" className="link" onClick={() => exporter('json')}>JSON</button>
-        </div>
-      )}
+      <div className="ligne centre">
+        {!!albums?.length && <button type="button" className="link" onClick={sauvegarder}>Sauvegarder</button>}
+        <FileButton tout className="link" label="Restaurer une sauvegarde" onFile={restaurerFichier}>Restaurer</FileButton>
+        {!!albums?.length && <button type="button" className="link" onClick={exporterTableau}>Tableau CSV</button>}
+      </div>
       <div className="pied">
         <button
           type="button"
