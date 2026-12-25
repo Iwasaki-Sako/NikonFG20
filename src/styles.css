@@ -70,6 +70,12 @@ button { cursor: pointer; }
 .etapes { margin: 0; padding: 12px 6px; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 18px; background: rgba(24, 22, 24, .82); border: 1px solid rgba(255, 226, 168, .16); }
 .etapes li { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 6px; text-align: center; font-size: 12.5px; line-height: 1.35; }
 .etapes li + li { border-left: 1px solid rgba(255, 226, 168, .14); }
+/* écran court (écran partagé, petit téléphone) : le décor laisse la place aux albums */
+@media (max-width: 599px) and (max-height: 760px) {
+  .accueil::before { height: 400px; background-size: 800px auto; }
+  .heros { height: 200px; padding-top: 4px; }
+  .heros h1 { font-size: 28px; }
+}
 .accueil .h2 { margin-top: 8px; }
 .accueil .vide { margin: 0; }
 @media (min-width: 600px) {

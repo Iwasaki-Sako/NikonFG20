@@ -294,3 +294,16 @@ test('accueil : titre, mode d’emploi, albums, bouton de création', async ({ p
   await expect(bouton(page, 'Nouvel album')).toBeInViewport();
   await sansDebord(page);
 });
+
+test('accueil sur écran court : rien sous le bouton de création avec un album', async ({ page }) => {
+  test.skip(estDeplie(page));
+  await page.setViewportSize({ width: 344, height: 683 });
+  await page.goto('/');
+  await creer(page, '', /HP5/);
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await bouton(page, 'Retour aux albums').click();
+  const lien = (await bouton(page, 'Sauvegarder').boundingBox())!;
+  const creation = (await bouton(page, 'Nouvel album').boundingBox())!;
+  expect(lien.y + lien.height).toBeLessThanOrEqual(creation.y);
+  await page.screenshot({ path: 'test-results/accueil-court.png' });
+});

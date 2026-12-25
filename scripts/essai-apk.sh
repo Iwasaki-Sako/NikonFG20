@@ -69,8 +69,6 @@ adb shell input keyevent 4; voir 'Mes albums'
 adb shell am force-stop "$id"; adb shell am start -W -n "$id/.MainActivity" >/dev/null
 voir 'Album du'
 # partage de la sauvegarde
-# écran court : le lien passe sous le bouton fixe, on fait défiler comme au doigt
-adb shell input swipe 450 1500 450 500 400; sleep 2
 toucher 'Sauvegarder'; sleep 4
 adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity' | grep -qiE 'chooser|resolver|intentresolver' || echec "le menu de partage ne s'ouvre pas"
 echo "::notice::Essai réussi : ouverture, album, appareil photo, bouton retour, conservation, partage."
