@@ -5,6 +5,7 @@ import { calculer, type Impose, type Intention, type Resultat } from './domain/e
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
+import { glisser } from './lib/glisse';
 import type { PhotoAnalysee } from './lib/image';
 
 export type Etape = 'albums' | 'nom' | 'film' | 'album' | 'photo' | 'reglages';
@@ -55,6 +56,8 @@ export interface EtatHistorique {
 }
 
 const PARENT: Record<Etape, Etape> = { albums: 'albums', nom: 'albums', film: 'nom', album: 'albums', photo: 'album', reglages: 'photo' };
+/** Place dans le parcours : aller vers un rang plus grand, c'est avancer. */
+const RANG: Record<Etape, number> = { albums: 0, nom: 1, film: 2, album: 2, photo: 3, reglages: 4 };
 const profondeur = () => (history.state as EtatHistorique | null)?.prof ?? 0;
 
 const kvStorage: StateStorage = {
@@ -87,7 +90,7 @@ export const useApp = create<Etat>()(
 
       aller: (etape) => {
         history.pushState({ etape, feuille: '', prof: profondeur() + 1 } satisfies EtatHistorique, '');
-        set({ etape, feuille: '' });
+        montrer({ etape, feuille: '' });
         window.scrollTo(0, 0);
       },
       ouvrirFeuille: (feuille) => {
@@ -98,13 +101,13 @@ export const useApp = create<Etat>()(
         if (profondeur() > 0) return history.back();
         const etape = get().feuille ? get().etape : PARENT[get().etape];
         history.replaceState({ etape, feuille: '', prof: 0 } satisfies EtatHistorique, '');
-        set({ etape, feuille: '' });
+        montrer({ etape, feuille: '' });
       },
       // historique : … album (ou choix du film, converti en album), photo, réglages
       retourAlbum: () => {
         if (profondeur() > 1) return history.go(-2);
         history.replaceState({ etape: 'album', feuille: '', prof: 0 } satisfies EtatHistorique, '');
-        set({ etape: 'album', feuille: '' });
+        montrer({ etape: 'album', feuille: '' });
       },
       setNomNeuf: (nomNeuf) => set({ nomNeuf }),
       // sans EXIF, « auto » ne donne aucune lumière : l'écran demande de la choisir
@@ -143,6 +146,11 @@ export const useApp = create<Etat>()(
     },
   ),
 );
+
+/** Change d'écran avec la transition glissée. */
+export function montrer(maj: Partial<Etat> & { etape: Etape }) {
+  glisser(RANG[maj.etape] - RANG[useApp.getState().etape], () => useApp.setState(maj));
+}
 
 // ---------- Sélecteurs ----------
 

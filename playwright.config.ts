@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   timeout: 30_000,
-  use: { baseURL: 'http://localhost:4174', locale: 'fr-FR' },
+  use: { baseURL: 'http://localhost:4174', locale: 'fr-FR', contextOptions: { reducedMotion: 'reduce' } },
   webServer: {
     command: 'npm run build && npx vite preview --port 4174 --strictPort --bypass-lock',
     url: 'http://localhost:4174',

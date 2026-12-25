@@ -307,3 +307,60 @@ test('accueil sur écran court : rien sous le bouton de création avec un album'
   expect(lien.y + lien.height).toBeLessThanOrEqual(creation.y);
   await page.screenshot({ path: 'test-results/accueil-court.png' });
 });
+
+test.describe('transitions', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } });
+
+  /** Touche un bouton, fige la transition au milieu et donne la position des deux écrans. */
+  const figer = (page: Page, nom: string) =>
+    page.evaluate(async (nom) => {
+      const b = [...document.querySelectorAll<HTMLElement>('#root button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent!).trim().startsWith(nom))!;
+      b.click();
+      for (let i = 0; i < 50 && !document.querySelector('.sortie'); i++) await new Promise((ok) => setTimeout(ok, 5));
+      document.getAnimations().forEach((a) => {
+        a.pause();
+        a.currentTime = 60;
+      });
+      const x = (s: string) => Math.round(document.querySelector(s)!.getBoundingClientRect().left + document.querySelector(s)!.getBoundingClientRect().width / 2 - innerWidth / 2);
+      return { entre: x('#root main'), sort: x('.sortie') };
+    }, nom);
+  const finir = async (page: Page) => {
+    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    await expect(page.locator('.sortie')).toHaveCount(0);
+    await sansDebord(page);
+  };
+
+  test('avancer glisse dans un sens, revenir ou reprendre une photo dans l’autre', async ({ page }, info) => {
+    await jusquAuxReglages(page);
+    await expect(page.locator('.sortie')).toHaveCount(0);
+    const avance = (p: { entre: number; sort: number }) => p.entre > 0 && p.sort < 0;
+    const recule = (p: { entre: number; sort: number }) => p.entre < 0 && p.sort > 0;
+    const image = (n: string) => page.screenshot({ path: `test-results/glisse-${info.project.name}-${n}.png` });
+
+    expect(recule(await figer(page, 'Nouvelle photo'))).toBe(true);
+    await image('1-nouvelle-photo');
+    await finir(page);
+    await expect(bouton(page, 'Importer une photo')).toBeVisible();
+    expect(recule(await figer(page, 'Retour aux vues'))).toBe(true);
+    await finir(page);
+    expect(recule(await figer(page, 'Retour aux albums'))).toBe(true);
+    await image('2-retour-albums');
+    await finir(page);
+    expect(avance(await figer(page, '400'))).toBe(true);
+    await image('3-ouvrir-album');
+    await finir(page);
+    expect(avance(await figer(page, 'Nouvelle vue'))).toBe(true);
+    await finir(page);
+    // enchaînement sans attendre la fin du mouvement
+    await page.evaluate(() => {
+      history.back();
+      setTimeout(() => history.back(), 60);
+    });
+    await expect(page.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
+    await expect(page.locator('.sortie')).toHaveCount(0);
+    await expect(page.locator('main')).toHaveCount(1);
+    await bouton(page, 'Nouvel album').click();
+    await expect(page.getByLabel('Nom de l’album')).toBeFocused();
+    await sansDebord(page);
+  });
+});

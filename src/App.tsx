@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useApp, type EtatHistorique } from './store';
+import { montrer, useApp, type EtatHistorique } from './store';
 import { Toaster } from './components/ui';
 import { Album, Albums, ChoixFilm, NomAlbum, Photo, Reglages } from './screens';
 
@@ -45,15 +45,15 @@ function useHistorique() {
     const f = (e: PopStateEvent) => {
       const s = e.state as EtatHistorique | null;
       const { nomNeuf, pelliculeId } = useApp.getState();
-      if (!s?.etape || s.etape === 'albums') return useApp.setState({ etape: 'albums', feuille: '', nomNeuf: null });
+      if (!s?.etape || s.etape === 'albums') return montrer({ etape: 'albums', feuille: '', nomNeuf: null });
       if (nomNeuf === null && s.etape === 'nom') return history.back();
       if (nomNeuf === null && s.etape === 'film') {
         // album déjà créé : revenir en arrière montre ses vues, pas le choix du film
         history.replaceState({ ...s, etape: 'album', feuille: '' }, '');
-        return useApp.setState({ etape: 'album', feuille: '' });
+        return montrer({ etape: 'album', feuille: '' });
       }
       if (!pelliculeId && s.etape !== 'nom' && s.etape !== 'film') return history.back();
-      useApp.setState({ etape: s.etape, feuille: s.feuille ?? '' });
+      montrer({ etape: s.etape, feuille: s.feuille ?? '' });
     };
     window.addEventListener('popstate', f);
     return () => window.removeEventListener('popstate', f);
