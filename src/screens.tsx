@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { creerAlbum, exporterTableau, FicheVue, ListeVues, nomAlbum, noterVue, restaurerFichier, sauvegarder, supprimerAlbum, useLive, usePellicule } from './components/carnet';
 import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
 import { Astuce, Conseils, Reglage } from './components/reglages';
-import { FileButton, HorsLigne, Icon, InstallBanner, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
+import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
 import type { Film } from './domain/films';
 import { FILTRES, LIBELLES_LUMIERE } from './domain/presets';
@@ -42,6 +42,12 @@ function EnteteAlbum({ retour, versAlbum, children }: { retour: string; versAlbu
 
 // ---------- 1. Mes albums ----------
 
+const ETAPES = [
+  ['film', 'Créez un album pour votre pellicule'],
+  ['camera', 'Prenez la scène en photo'],
+  ['dial', 'Recopiez les réglages sur le FG-20'],
+] as const;
+
 export function Albums() {
   const { aller, setNomNeuf, ouvrirAlbum, filmsPerso } = useApp();
   const albums = useLive<{ p: Pellicule; nb: number }[] | null>(
@@ -54,15 +60,22 @@ export function Albums() {
   );
   const films = tousLesFilms(filmsPerso);
   return (
-    <main className="screen">
-      <header className="topbar">
-        <h1 className="h1">Mes albums</h1>
+    <main className="screen accueil">
+      <header className="heros">
         <HorsLigne />
+        <h1>Posemètre <b>FG-20</b></h1>
+        <p>La bonne lumière pour chaque vue.</p>
       </header>
-      <InstallBanner />
-      {albums && !albums.length && (
-        <p className="vide">Un album regroupe les vues d’une pellicule. Créez le premier, choisissez votre film, puis photographiez la scène.</p>
-      )}
+      <ol className="etapes" aria-label="Mode d’emploi">
+        {ETAPES.map(([icone, texte]) => (
+          <li key={texte}>
+            <Icon name={icone} size={24} color="var(--accent-hover)" />
+            <span>{texte}</span>
+          </li>
+        ))}
+      </ol>
+      <h2 className="h2">Mes albums</h2>
+      {albums && !albums.length && <p className="vide">Aucun album pour l’instant. Un album, c’est une pellicule : créez le premier.</p>}
       <div className="albums">
         {albums?.map(({ p, nb }) => (
           <button

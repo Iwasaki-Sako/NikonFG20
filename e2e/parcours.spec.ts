@@ -285,3 +285,12 @@ test('sauvegarder puis restaurer : tout revient, sans doublon', async ({ page })
   await restaurer(Buffer.from('{"a":1}'));
   await expect(page.getByText('n’est pas une sauvegarde')).toBeVisible();
 });
+
+test('accueil : titre, mode d’emploi, albums, bouton de création', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Posemètre FG-20' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Mode d’emploi' }).getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
+  await expect(bouton(page, 'Nouvel album')).toBeInViewport();
+  await sansDebord(page);
+});

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { NATIF } from '../lib/natif';
 import { useApp } from '../store';
 import { db } from '../db';
 import { analyserFichier, type PhotoAnalysee } from '../lib/image';
@@ -23,6 +22,7 @@ const paths = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   next: <path d="M9 6l6 6-6 6" />,
   download: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></>,
+  dial: <><circle cx="12" cy="12" r="8" /><path d="M12 12l4-4M12 1.5V4M4.6 4.6l1.7 1.7M19.4 4.6l-1.7 1.7" /></>,
   film: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v18M16 3v18M4 8h4M4 13h4M16 8h4M16 13h4" /></>,
 } as const;
 
@@ -218,99 +218,6 @@ export function Panneau({ titre, children }: { titre: string; children: ReactNod
           </button>
         </header>
         <div className="corps">{children}</div>
-      </div>
-    </div>
-  );
-}
-
-// ---------- Installation (PWA) ----------
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
-let installEvent: BeforeInstallPromptEvent | null = null;
-const installListeners = new Set<() => void>();
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    installEvent = e as BeforeInstallPromptEvent;
-    installListeners.forEach((f) => f());
-  });
-  window.addEventListener('appinstalled', () => {
-    installEvent = null;
-    installListeners.forEach((f) => f());
-  });
-}
-
-const estInstallee = () =>
-  NATIF ||
-  window.matchMedia('(display-mode: standalone)').matches ||
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
-
-export function InstallBanner() {
-  const [, maj] = useState(0);
-  const [masque, setMasque] = useState(() => {
-    try {
-      return localStorage.getItem('install-masque') === '1';
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    const f = () => maj((n) => n + 1);
-    installListeners.add(f);
-    return () => {
-      installListeners.delete(f);
-    };
-  }, []);
-  if (estInstallee() || masque) return null;
-  const masquer = () => {
-    setMasque(true);
-    try {
-      localStorage.setItem('install-masque', '1');
-    } catch {
-      /* stockage indisponible */
-    }
-  };
-  // navigateur intégré (lien ouvert depuis Gmail, WhatsApp…) : pas d'installation possible
-  const integre = /; wv\)|FBAN|FBAV|Instagram|Line\//.test(navigator.userAgent);
-  return (
-    <div className="card info">
-      <div className="row">
-        <Icon name="download" size={18} color="var(--accent)" sw={2} />
-        <div className="col" style={{ gap: 4, flex: 1 }}>
-          <span style={{ fontWeight: 600, fontSize: 14 }}>Installer l’application</span>
-          <span className="muted" style={{ fontSize: 13 }}>
-            {installEvent
-              ? 'Ajoute le Posemètre à l’écran d’accueil : il s’ouvre en plein écran et fonctionne hors ligne.'
-              : integre
-                ? 'Ouvrez cette page dans Chrome (menu ⋮ → « Ouvrir dans Chrome »), puis installez-la.'
-                : 'Dans Chrome : menu ⋮ en haut à droite → « Installer l’application » (ou « Ajouter à l’écran d’accueil »).'}
-          </span>
-        </div>
-      </div>
-      <div className="grid2">
-        <button type="button" className="btn small" onClick={masquer}>Plus tard</button>
-        {installEvent ? (
-          <button
-            type="button"
-            className="btn small primary"
-            onClick={async () => {
-              const ev = installEvent;
-              if (!ev) return;
-              await ev.prompt();
-              await ev.userChoice;
-              installEvent = null;
-              maj((n) => n + 1);
-            }}
-          >
-            Installer
-          </button>
-        ) : (
-          <span />
-        )}
       </div>
     </div>
   );
