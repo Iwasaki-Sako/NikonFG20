@@ -18,6 +18,8 @@ emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftsh
 timeout 120 adb wait-for-device || echec "émulateur muet"
 for _ in $(seq 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
 [ "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || echec "l'émulateur ne démarre pas"
+# écran externe du Galaxy Z Fold 5 : 904 x 2316, soit 344 x 882 dp
+adb shell wm size 904x2316; adb shell wm density 420; sleep 3
 adb shell input keyevent 82; adb shell settings put global window_animation_scale 0
 
 voir() { # attend un texte à l'écran (ou échoue)
