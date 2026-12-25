@@ -4,87 +4,192 @@
     "nom": "Ilford HP5 Plus 400",
     "iso": 400,
     "type": "nb",
-    "latitude": "−3 / +3 IL, très tolérant",
+    "caractere": "Polyvalent, contraste doux, grain présent",
+    "latitude": "−2 / +3 IL, très tolérant",
     "biaisIL": 0.3333,
-    "reciprocite": { "exposant": 1.31 },
-    "pushMax": 2,
-    "conseil": "Supporte très bien le push à 800 ou 1600 ; exposez pour les ombres."
+    "reciprocite": {
+      "exposant": 1.31
+    },
+    "pushMax": 3,
+    "toleranceSousExpo": 0.4,
+    "conseil": "Le plus souple de la liste : ISO 800 ou 1600 sans crainte en développement poussé, 3200 en dépannage."
   },
   {
     "id": "fp4",
     "nom": "Ilford FP4 Plus 125",
     "iso": 125,
     "type": "nb",
-    "latitude": "−2 / +3 IL",
+    "caractere": "Grain fin, beaux gris, très net",
+    "latitude": "−1 / +3 IL",
     "biaisIL": 0.3333,
-    "reciprocite": { "exposant": 1.26 },
+    "reciprocite": {
+      "exposant": 1.26
+    },
     "pushMax": 1,
-    "conseil": "Grain fin : idéal en plein jour, préférez un trépied à l'ombre."
+    "toleranceSousExpo": 0.4,
+    "conseil": "Film de plein jour : à l’ombre ou en intérieur, ouvrez grand ou prenez un trépied."
   },
   {
     "id": "trix",
     "nom": "Kodak Tri-X 400",
     "iso": 400,
     "type": "nb",
-    "latitude": "−2 / +3 IL",
+    "caractere": "Grain marqué, noirs francs, reportage",
+    "latitude": "−1 / +3 IL",
     "biaisIL": 0.3333,
-    "reciprocite": { "table": [[1, 2], [10, 50], [100, 1200]] },
-    "pushMax": 2,
-    "conseil": "Contraste marqué ; un filtre jaune assombrit joliment le ciel."
+    "reciprocite": {
+      "table": [
+        [
+          1,
+          2
+        ],
+        [
+          10,
+          50
+        ],
+        [
+          100,
+          1200
+        ]
+      ]
+    },
+    "pushMax": 3,
+    "toleranceSousExpo": 1,
+    "conseil": "Accepte ISO 800 en développement normal d’après Kodak ; à partir de 1600, demandez un développement poussé."
   },
   {
     "id": "fuji100",
     "nom": "Fujicolor 100",
     "iso": 100,
     "type": "couleur",
-    "latitude": "−1 / +3 IL",
+    "caractere": "Neutre et fin, lumière du jour",
+    "latitude": "−1 / +2 IL",
     "biaisIL": 0.3333,
     "reciprocite": null,
     "pushMax": 1,
-    "conseil": "Couleurs neutres ; mieux vaut surexposer légèrement que sous-exposer."
+    "toleranceSousExpo": 0.4,
+    "conseil": "Lent : réservez-le au soleil et aux nuages clairs. Surexposez légèrement plutôt que l’inverse."
   },
   {
     "id": "c200",
     "nom": "Fujicolor C200",
     "iso": 200,
     "type": "couleur",
-    "latitude": "−1 / +3 IL",
+    "caractere": "Verts francs, rendu simple et net",
+    "latitude": "−1 / +2 IL",
     "biaisIL": 0.3333,
-    "reciprocite": null,
+    "reciprocite": {
+      "table": [
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          5.04
+        ],
+        [
+          16,
+          25.4
+        ],
+        [
+          64,
+          128
+        ]
+      ]
+    },
     "pushMax": 1,
-    "conseil": "Verts francs ; sous-exposé il devient vite granuleux."
+    "toleranceSousExpo": 0.4,
+    "conseil": "Sous-exposé, il devient vite granuleux et terne : en cas de doute, ouvrez d’un cran."
   },
   {
     "id": "portra400",
     "nom": "Kodak Portra 400",
     "iso": 400,
     "type": "couleur",
-    "latitude": "−2 / +4 IL",
+    "caractere": "Peaux douces, couleurs retenues, grain fin",
+    "latitude": "−1 / +3 IL et plus",
     "biaisIL": 0.6667,
     "reciprocite": null,
     "pushMax": 2,
-    "conseil": "Adore la surexposition : +2/3 IL donne des peaux douces."
+    "toleranceSousExpo": 1,
+    "conseil": "Aime la lumière : +2/3 IL déjà inclus dans le calcul pour des peaux douces, inutile d’en rajouter."
   },
   {
     "id": "gold200",
     "nom": "Kodak Gold 200",
     "iso": 200,
     "type": "couleur",
-    "latitude": "−1 / +3 IL",
+    "caractere": "Chaud et doré, saturé",
+    "latitude": "−2 / +3 IL",
     "biaisIL": 0.3333,
     "reciprocite": null,
     "pushMax": 1,
-    "conseil": "Tons chauds ; parfait en plein soleil."
+    "toleranceSousExpo": 1,
+    "conseil": "Au mieux au soleil et en fin de journée ; à l’ombre, ses tons deviennent plus ternes."
+  },
+  {
+    "id": "metropolis",
+    "nom": "LomoChrome Metropolis 100–400",
+    "iso": 200,
+    "type": "couleur",
+    "caractere": "Désaturé, froid, noirs profonds",
+    "latitude": "ISO 100 à 400 au choix",
+    "biaisIL": 0,
+    "reciprocite": null,
+    "pushMax": 0,
+    "toleranceSousExpo": 0.4,
+    "plage": {
+      "min": 100,
+      "max": 400,
+      "reperes": [
+        {
+          "iso": 100,
+          "rendu": "clair et délavé, ombres ouvertes, grain discret ; les hautes lumières peuvent brûler"
+        },
+        {
+          "iso": 200,
+          "rendu": "équilibré, désaturé : le bon point de départ"
+        },
+        {
+          "iso": 400,
+          "rendu": "dur et contrasté, noirs profonds, grain visible ; hautes lumières préservées"
+        }
+      ]
+    },
+    "conseil": "Le rendu se choisit avec l’ISO, de 100 à 400, toujours en développement C-41 normal. Pas de code DX : réglez la molette à la main."
   },
   {
     "id": "velvia50",
     "nom": "Fujichrome Velvia 50",
     "iso": 50,
     "type": "diapo",
+    "caractere": "Couleurs intenses, contraste fort, paysage",
     "latitude": "±1/2 IL, exigeant",
     "biaisIL": -0.3333,
-    "reciprocite": { "table": [[4, 5], [8, 11.3], [16, 25.4], [32, 64]] },
+    "reciprocite": {
+      "table": [
+        [
+          4,
+          5.04
+        ],
+        [
+          8,
+          11.3
+        ],
+        [
+          16,
+          25.4
+        ],
+        [
+          32,
+          64
+        ]
+      ]
+    },
+    "poseMax": 32,
     "pushMax": 1,
-    "conseil": "Aucune marge : mesurez sur les hautes lumières et bracketez."
+    "toleranceSousExpo": 0.4,
+    "conseil": "Aucune marge : mesurez sur les hautes lumières et doublez la vue à ±1/2 IL. Évitez les portraits, les peaux rougissent."
   }
 ]

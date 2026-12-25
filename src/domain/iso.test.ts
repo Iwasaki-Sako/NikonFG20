@@ -13,7 +13,8 @@ describe('ISO manuel', () => {
     expect(avisIso(film('hp5'), 500).niveau).toBe('info');
     expect(avisIso(film('hp5'), 800).message).toContain('push +1');
     expect(avisIso(film('hp5'), 1600).message).toContain('push +2');
-    expect(avisIso(film('hp5'), 3200).message).toContain('Déconseillé');
+    expect(avisIso(film('hp5'), 3200).message).toContain('dépannage');
+    expect(avisIso(film('fp4'), 400).message).toContain('Déconseillé');
   });
   it('ISO plus bas : toléré en négatif, risqué en diapo', () => {
     expect(avisIso(film('hp5'), 200).niveau).toBe('info');

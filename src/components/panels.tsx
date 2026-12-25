@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LIBELLES_INTENTION, ORDRE_INTENTIONS } from '../domain/exposure';
-import { filmPersonnalise, LIBELLES_TYPE, type TypeFilm } from '../domain/films';
+import { adequation, filmPersonnalise, LIBELLES_TYPE, type TypeFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
 import { LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
 import { avisIso, borneIso, isosPour } from '../domain/iso';
@@ -46,6 +46,8 @@ type Filtre = 'tous' | TypeFilm;
 
 export function FilmPanel({ compact = false }: { compact?: boolean }) {
   const { filmId, setFilm, filmsPerso, ajouterFilm } = useApp();
+  const { mainLevee, photo } = useApp();
+  const scene = useScene();
   const [filtre, setFiltre] = useState<Filtre>('tous');
   const [ajout, setAjout] = useState(false);
   const [nom, setNom] = useState('');
@@ -79,17 +81,21 @@ export function FilmPanel({ compact = false }: { compact?: boolean }) {
         </div>
       ) : (
         <div className="film-list" role="group" aria-label="Film chargé">
-          {liste.map((f) => (
+          {liste.map((f) => {
+            const a = scene ? adequation(f, scene.ev, mainLevee, photo?.contraste) : null;
+            return (
             <button key={f.id} type="button" className="film" aria-pressed={f.id === filmId} onClick={() => setFilm(f.id)}>
-              <span className={`iso-pill ${f.type}`}>{f.iso}</span>
+              <span className={`iso-pill ${f.type}`}>{f.plage ? `${f.plage.min}–${f.plage.max}` : f.iso}</span>
               <span className="meta">
                 <div className="nom">{f.nom}</div>
                 <div className="lat">
-                  {LIBELLES_TYPE[f.type]} · latitude {f.latitude}
+                  {LIBELLES_TYPE[f.type]} · {f.caractere ?? `latitude ${f.latitude}`}
                 </div>
+                {a && a.niveau !== 'ok' && <div className="lat" style={{ color: 'var(--warn-text)' }}>{a.message}</div>}
               </span>
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
 

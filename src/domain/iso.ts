@@ -1,6 +1,6 @@
 // Réglage manuel de la molette ASA et retour par rapport à la sensibilité du film.
 import { ISO_MAX, ISO_MIN } from './camera';
-import type { Film } from './films';
+import { developpement, renduPlage, type Film } from './films';
 
 /** Échelle normalisée par tiers d'IL, sur la plage du FG-20. */
 const ECHELLE = [
@@ -37,6 +37,16 @@ function enIL(x: number): string {
 }
 
 export function avisIso(film: Film, iso: number): AvisIso {
+  if (film.plage) {
+    const { min, max } = film.plage;
+    if (iso >= min && iso <= max) {
+      return { niveau: 'ok', message: `ISO ${iso} : rendu ${renduPlage(film, iso)}. Développement C-41 normal. Gardez le même ISO sur toute la pellicule pour un rendu homogène.` };
+    }
+    return {
+      niveau: 'warn',
+      message: `Hors de la plage prévue par Lomography (ISO ${min} à ${max}) : ${iso > max ? 'photos trop sombres, ombres bouchées' : 'hautes lumières brûlées'}. Point de départ conseillé : ISO ${film.iso}.`,
+    };
+  }
   const e = ecartIso(film, iso);
   const il = enIL(e);
   const conseil = `Conseillé : ISO ${borneIso(film.iso)}.`;
@@ -53,16 +63,23 @@ export function avisIso(film: Film, iso: number): AvisIso {
             : `Sous-exposition de ${il} : sans gravité, un peu moins de détail dans les ombres. ${conseil}`,
       };
     }
-    if (e <= film.pushMax + 0.05) {
-      const n = Math.max(1, Math.round(e));
+    const dev = developpement(film, iso);
+    if (dev.type === 'normal') {
+      return {
+        niveau: 'info',
+        message: `Sous-exposition de ${il}, acceptée par ce film en développement normal : ombres un peu moins détaillées. ${conseil}`,
+      };
+    }
+    if (dev.type === 'pousse') {
+      const n = dev.crans;
       return {
         niveau: 'warn',
-        message: `Sous-exposition de ${il}. Demandez au labo un développement poussé (push +${n}) et gardez ISO ${iso} sur toute la pellicule : grain et contraste augmentent. Sans cela, photos trop sombres. ${conseil}`,
+        message: `Sous-exposition de ${il}. Demandez au labo un développement poussé (push +${n}) et gardez ISO ${iso} sur toute la pellicule : grain et contraste augmentent${n >= 3 ? ', ombres presque noires : à réserver au dépannage' : ''}. Sans cela, photos trop sombres. ${conseil}`,
       };
     }
     return {
       niveau: 'warn',
-      message: `Déconseillé : sous-exposition de ${il}, au-delà de ce que ce film supporte même poussé (push +${film.pushMax} max). ${conseil}`,
+      message: `Déconseillé : sous-exposition de ${il}, au-delà de ce que ce film supporte, même poussé. ${conseil}`,
     };
   }
   if (film.type === 'diapo') {

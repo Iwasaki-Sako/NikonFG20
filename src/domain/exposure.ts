@@ -1,7 +1,7 @@
 // Moteur d'exposition — fonctions pures, sans DOM.
 import { ISO_MAX, TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
 import { OBJECTIF, tvMainLevee, type Ouverture } from './lens';
-import { correctionReciprocite, type Film } from './films';
+import { correctionReciprocite, developpement, type Film } from './films';
 
 const EPS = 1e-6;
 const TIERS = 1 / 3;
@@ -98,7 +98,8 @@ export interface Biais {
 export function calculerBiais(film: Film, intentions: Intention[], appliquerBiaisFilm = true): Biais {
   const b = {
     film: appliquerBiaisFilm ? film.biaisIL : 0,
-    ombres: intentions.includes('ombres') ? 2 / 3 : 0,
+    // une diapo surexposée perd ses hautes lumières : on ouvre moins
+    ombres: intentions.includes('ombres') ? (film.type === 'diapo' ? 1 / 3 : 2 / 3) : 0,
     silhouette: intentions.includes('silhouette') ? -2 : 0,
   };
   return { ...b, total: b.film + b.ombres + b.silhouette };
@@ -355,6 +356,18 @@ export function formatIL(x: number): string {
   return `${signe}${entier ? entier : ''}${entier && frac ? ' ' : ''}${frac}`;
 }
 
+/** Conseil « montez l'ISO d'un cran », selon ce que le film accepte vraiment. */
+function pisteIso(film: Film, isoEff: number): string | null {
+  // film à plage : on vise au plus son maximum
+  const cible = film.plage ? Math.min(isoEff * 2, film.plage.max) : isoEff * 2;
+  if (cible <= isoEff || cible > ISO_MAX) return null;
+  const dev = developpement(film, cible);
+  if (dev.type === 'impossible') return null;
+  return dev.type === 'normal'
+    ? `réglez ISO ${cible}, développement normal`
+    : `réglez ISO ${cible} avec un développement poussé (push +${dev.crans}) pour toute la pellicule`;
+}
+
 export function calculer(e: Entree): Resultat {
   const { film, intentions, mainLevee } = e;
   const isoEff = isoEffectif(film.iso, e.push);
@@ -405,13 +418,30 @@ export function calculer(e: Entree): Resultat {
           : `Pose B : ${formatDuree(mesuree)} mesurées → ${formatDuree(corrigee)} après correction de réciprocité. Trépied et déclencheur souple indispensables.`,
     });
   }
+  if (couple.etat === 'poseB' && couple.pose && film.poseMax && couple.pose.mesuree > film.poseMax) {
+    av.push({
+      code: 'poseMax',
+      niveau: 'warn',
+      message: `Le fabricant déconseille ce film au-delà de ${film.poseMax} s mesurées : dérive de couleur impossible à prévoir. Ouvrez davantage.`,
+    });
+  }
+  // Tri-X : la fiche Kodak demande déjà ×2 à 1 s
+  const r = film.reciprocite;
+  if (couple.etat === 'ok' && couple.tv === 0 && r && 'table' in r && r.table[0][0] === 1 && r.table[0][1] > 1) {
+    av.push({ code: 'uneSeconde', niveau: 'warn', message: 'À 1 s, ce film demande déjà le double : posez 2 s en mode B, ou ouvrez d’un cran.' });
+  }
+  if (film.type === 'diapo' && e.contraste === 'fort') {
+    av.push({
+      code: 'diapoContraste',
+      niveau: 'warn',
+      message: 'Scène trop contrastée pour une diapo : ombres noires ou hautes lumières brûlées. Mesurez sur la partie claire importante et doublez la vue à ±1/2 IL.',
+    });
+  }
   if (mainLevee && couple.etat !== 'tropRapide' && couple.tv < tvMain) {
     const plusLarge = ouverturesTriees().find((o) => couplePourOuverture(o, ev, film).tv >= tvMain);
     const pistes = [
       plusLarge && plusLarge.av < couple.ouverture.av ? `ouvrez à ${plusLarge.label}` : null,
-      e.push + 1 <= film.pushMax + 0.05 && isoEff * 2 <= ISO_MAX
-        ? `réglez ISO ${isoEff * 2} avec un développement poussé (push +${Math.max(1, Math.round(e.push + 1))}) pour toute la pellicule`
-        : null,
+      pisteIso(film, isoEff),
       'utilisez un trépied',
     ].filter(Boolean);
     av.push({
@@ -440,7 +470,7 @@ export function calculer(e: Entree): Resultat {
     av.push({
       code: 'figer',
       niveau: 'warn',
-      message: `Pas assez de lumière pour 1/500 : le mouvement rapide risque d'être flou. Poussez le film ou acceptez un léger flou.`,
+      message: `Pas assez de lumière pour 1/500 : le mouvement rapide risque d’être flou. ${pisteIso(film, isoEff) ? `Solution : ${pisteIso(film, isoEff)}.` : 'Ce film ne permet pas de monter l’ISO : acceptez un léger flou.'}`,
     });
   }
   if (strategie === 'file' && mainLevee) {
@@ -478,17 +508,31 @@ export function calculer(e: Entree): Resultat {
         : 'Filtres N&B : jaune ×2 (+1 IL), orange ×4 (+2 IL), vert ×2 (+1 IL, peaux et feuillages).',
     );
   }
-  if (intentions.includes('ciel') && film.type !== 'nb') {
-    conseils.push('Pour préserver le ciel, cadrez-le partiellement dans le cercle de mesure ou fermez d’1/3 IL.');
+  if (intentions.includes('ciel') && film.type === 'diapo') {
+    conseils.push('Ciel en diapo : mesurez avec une partie du ciel dans le cercle, ou fermez d’1/3 IL. Un filtre dégradé gris aide beaucoup.');
   }
-  if (intentions.includes('grain') && Math.abs(e.push) < 0.05 && film.pushMax > 0) {
-    conseils.push(`Pour un grain marqué, réglez ISO ${film.iso * 2} sur toute la pellicule et demandez un développement poussé (push +1) au labo.`);
+  if (intentions.includes('ciel') && film.type === 'couleur') {
+    conseils.push('Ciel en négatif couleur : le film garde bien les hautes lumières, inutile de sous-exposer. Un filtre polarisant renforce le bleu.');
+  }
+  if (intentions.includes('grain')) {
+    if (film.plage) conseils.push(`Pour un grain marqué, réglez ISO ${film.plage.max} : développement normal, contraste plus dur.`);
+    else if (film.type === 'diapo') conseils.push('Cette diapo a un grain très fin : pour un grain marqué, préférez Tri-X ou HP5.');
+    else if (Math.abs(e.push) < 0.05 && film.pushMax > 0) {
+      const crans = film.pushMax >= 2 ? 2 : 1;
+      conseils.push(`Pour un grain marqué, réglez ISO ${film.iso * 2 ** crans} sur toute la pellicule et demandez un développement poussé (push +${crans}) au labo.`);
+    }
   }
   if (intentions.includes('silhouette')) {
     conseils.push('Silhouette : exposition réglée pour le ciel (≈ −2 IL sur le sujet).');
   }
   if (intentions.includes('ombres')) {
-    conseils.push('Détail dans les ombres : +2/3 IL ajoutés, le négatif rattrapera les hautes lumières.');
+    conseils.push(
+      film.type === 'diapo'
+        ? 'Détail dans les ombres : +1/3 IL seulement, une diapo ne rattrape pas les hautes lumières.'
+        : film.plage
+          ? `Détail dans les ombres : +2/3 IL ajoutés. Ce film a des noirs profonds, un ISO proche de ${film.plage.min} les ouvre encore.`
+          : 'Détail dans les ombres : +2/3 IL ajoutés, le négatif rattrapera les hautes lumières.',
+    );
   }
   conseils.push(film.conseil);
 
