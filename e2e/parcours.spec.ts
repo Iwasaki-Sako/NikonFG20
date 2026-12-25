@@ -1,45 +1,190 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const estDeplie = (page: Page) => (page.viewportSize()?.width ?? 0) >= 600;
+const bouton = (page: Page, name: string | RegExp, exact = false) => page.getByRole('button', { name, exact });
+const sortie = (page: Page, nom: string) => page.locator(`output[aria-label="${nom}"]`);
 
-async function parcoursSoleilFondFlou(page: Page) {
-  await page.goto('/');
-  if (!estDeplie(page)) {
-    await page.getByRole('button', { name: 'Sans photo : choisir la lumière à la main' }).click();
-    await expect(page.getByRole('heading', { name: 'Film chargé' })).toBeVisible();
-    await page.getByRole('button', { name: /Continuer : rendu souhaité/ }).click();
-  }
-  await page.getByRole('button', { name: 'Soleil' }).click();
-  await page.getByLabel('Décrivez le résultat souhaité').fill('Portrait, fond flou');
-  await expect(page.getByRole('button', { name: /^Fond flou/ })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: /Calculer les réglages/ }).click();
+async function sansDebord(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
-test('parcours complet : IL 15, HP5, fond flou → f/11 · 1/1000', async ({ page }) => {
-  await parcoursSoleilFondFlou(page);
+/** JPEG 4:3 uni ; avec EXIF 1/100 s, f/4, ISO 100 (IL 10,6) si demandé. */
+async function jpeg(page: Page, exif = false, w = 1200) {
+  const b64 = await page.evaluate((w) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = (w * 3) / 4;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#777';
+    x.fillRect(0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.95).split(',')[1];
+  }, w);
+  const brut = Buffer.from(b64, 'base64');
+  if (!exif) return brut;
+  const t = Buffer.alloc(84);
+  t.write('MM', 0, 'latin1');
+  t.writeUInt16BE(42, 2);
+  t.writeUInt32BE(8, 4);
+  const champ = (o: number, tag: number, type: number, val: number) => {
+    t.writeUInt16BE(tag, o);
+    t.writeUInt16BE(type, o + 2);
+    t.writeUInt32BE(1, o + 4);
+    if (type === 3) t.writeUInt16BE(val, o + 8);
+    else t.writeUInt32BE(val, o + 8);
+  };
+  t.writeUInt16BE(1, 8);
+  champ(10, 0x8769, 4, 26);
+  t.writeUInt16BE(3, 26);
+  champ(28, 0x829a, 5, 68);
+  champ(40, 0x829d, 5, 76);
+  champ(52, 0x8827, 3, 100);
+  [1, 100, 4, 1].forEach((v, i) => t.writeUInt32BE(v, 68 + 4 * i));
+  const corps = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), t]);
+  const tete = Buffer.from([0xff, 0xe1, 0, 0]);
+  tete.writeUInt16BE(corps.length + 2, 2);
+  return Buffer.concat([brut.subarray(0, 2), tete, corps, brut.subarray(2)]);
+}
+
+async function creer(page: Page, nom: string, film: RegExp) {
+  await bouton(page, 'Nouvel album').click();
+  await page.getByLabel('Nom de l’album').fill(nom);
+  await bouton(page, 'Choisir la pellicule').click();
+  await sansDebord(page);
+  await bouton(page, film).click();
+}
+
+async function importer(page: Page, buffer: Buffer) {
+  await page.locator('input[type=file]').last().setInputFiles({ name: 'scene.jpg', mimeType: 'image/jpeg', buffer });
+  await expect(page.getByAltText('Photo de la scène')).toBeVisible();
+}
+
+/** Album HP5, photo sans EXIF, plein soleil, fond flou. */
+async function jusquAuxReglages(page: Page) {
+  await page.goto('/');
+  await creer(page, 'Lac', /HP5/);
+  await importer(page, await jpeg(page));
+  await bouton(page, /^Plein soleil/).click();
+  await bouton(page, 'Fond flou').click();
+}
+
+test('parcours complet : album → pellicule → photo → réglages → vue notée', async ({ page }) => {
+  await jusquAuxReglages(page);
   // IL 15 + 2 (ISO 400) − 1/3 biais = 16,67 → f/11 · 1/1000
-  await expect(page.locator('.val.acc .num').first()).toHaveText('f/11');
-  await expect(page.locator('.val .num').nth(2)).toHaveText('1/1000');
-  // aucune barre de défilement horizontale
-  const debord = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(debord).toBeLessThanOrEqual(0);
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/11');
+  await expect(sortie(page, 'Vitesse')).toHaveText('1/1000');
+  await expect(page.getByText('Approchez-vous du sujet').first()).toBeVisible();
+  await sansDebord(page);
+  await bouton(page, 'Noter la vue').click();
+  await expect(page.getByText('Vue 1 notée')).toBeVisible();
+  await expect(page.getByLabel('1 vue sur 36')).toBeVisible();
+  await expect(bouton(page, 'Prendre une photo').first()).toBeVisible();
+  // annuler
+  await bouton(page, 'Annuler').click();
+  await expect(page.getByLabel('0 vue sur 36')).toBeVisible();
 });
 
-test('imposer f/2.8 → vitesse hors plage et ND proposé', async ({ page }) => {
-  await parcoursSoleilFondFlou(page);
-  await page.getByRole('button', { name: 'f/2.8 (hors plage)' }).click();
-  await expect(page.getByText('hors plage', { exact: true })).toBeVisible();
-  await expect(page.getByRole('alert').first()).toContainText('ND');
-  await page.getByRole('button', { name: 'Recommandé' }).click();
-  await expect(page.locator('.val.acc .num').first()).toHaveText('f/11');
+test('la lumière est lue dans l’EXIF de la photo', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Exif', /HP5/);
+  await importer(page, await jpeg(page, true));
+  await expect(bouton(page, /^Lumière · IL 1\d/)).toBeVisible();
+  await expect(sortie(page, 'Ouverture')).toBeVisible();
+});
+
+test('un album s’ouvre sur ses vues ; commentaire et lieu ; suppressions', async ({ page }) => {
+  await jusquAuxReglages(page);
+  await bouton(page, 'Noter la vue').click();
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await bouton(page, 'Retour aux albums').click();
+  await bouton(page, /Lac.*1 \/ 36/).click();
+  await expect(page.locator('.entry')).toHaveCount(1);
+  await bouton(page, /^Vue 1 :/).click();
+  await page.getByLabel('Commentaire').fill('Portrait au ponton');
+  await page.getByLabel('Lieu', { exact: true }).fill('Annecy');
+  await bouton(page, 'Enregistrer').click();
+  await expect(page.getByText('Portrait au ponton · Annecy')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Portrait au ponton · Annecy')).toBeVisible();
+  // GPS refusé : message, pas de blocage
+  await bouton(page, /^Vue 1 :/).click();
+  await expect(page.getByLabel('Commentaire')).toHaveValue('Portrait au ponton');
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await bouton(page, 'Renommer l’album').click();
+  await page.getByRole('dialog').getByLabel('Nom de l’album').fill('Lac d’hiver');
+  await bouton(page, 'Enregistrer').click();
+  await expect(page.getByRole('heading', { name: 'Lac d’hiver' })).toBeVisible();
+
+  page.once('dialog', (d) => d.dismiss());
+  await bouton(page, 'Supprimer la vue 1').click();
+  await expect(page.locator('.entry')).toHaveCount(1);
+  page.on('dialog', (d) => d.accept());
+  await bouton(page, 'Supprimer la vue 1').click();
+  await expect(page.getByText('Aucune vue pour l’instant')).toBeVisible();
+  await bouton(page, 'Supprimer l’album').click();
+  await expect(page.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
+  await expect(page.locator('.album')).toHaveCount(0);
+});
+
+test('Metropolis : l’ISO est demandé et vaut pour l’album', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Ville', /Metropolis/);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await bouton(page, /^400/).click();
+  await bouton(page, 'Valider').click();
+  await expect(page.getByText('ISO 400')).toBeVisible();
+  // retour Android : les vues de l'album, puis la liste
+  await page.goBack();
+  await expect(page.getByText('Aucune vue pour l’instant')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.album')).toHaveCount(1);
+  await expect(page.locator('.album .iso-pill')).toHaveText('400');
+  await expect(page.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
+});
+
+test('ouverture manuelle hors plage : ND signalé et correction en un geste', async ({ page }) => {
+  await jusquAuxReglages(page);
+  const ouvrir = bouton(page, 'Ouvrir d’un cran');
+  while ((await sortie(page, 'Ouverture').textContent()) !== 'f/2.8') await ouvrir.click();
+  await expect(page.locator('.synthese')).toContainText('ND');
+  await sansDebord(page);
+  await bouton(page, 'Fermer à f/11').click();
+  await expect(sortie(page, 'Vitesse')).toHaveText('1/1000');
+});
+
+test('ISO manuel : retour affiché et réglages recalculés', async ({ page }) => {
+  await jusquAuxReglages(page);
+  await bouton(page, 'ISO 400', true).click();
+  await page.getByLabel(/Autre valeur/).selectOption('200');
+  await expect(page.locator('.iso-avis').first()).toContainText('Surexposition de 1 IL');
+  await bouton(page, 'Valider').click();
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/8');
+  await bouton(page, 'ISO 200', true).click();
+  await bouton(page, /^800/).click();
+  await expect(page.locator('.iso-avis').first()).toContainText('push +1');
+  await bouton(page, /^400/).click();
+  await bouton(page, 'Valider').click();
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/11');
 });
 
 test('l’état survit au rechargement (plier / déplier)', async ({ page }) => {
-  await parcoursSoleilFondFlou(page);
+  await jusquAuxReglages(page);
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/11');
   await page.waitForTimeout(300);
   await page.setViewportSize({ width: estDeplie(page) ? 344 : 884, height: 900 });
   await page.reload();
-  await expect(page.locator('.val.acc .num').first()).toHaveText('f/11');
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/11');
+  await sansDebord(page);
+});
+
+test('nouveau lancement : on repart des albums', async ({ page, context }) => {
+  await jusquAuxReglages(page);
+  await page.waitForTimeout(300);
+  await page.close();
+  const neuve = await context.newPage();
+  await neuve.goto('/');
+  await expect(neuve.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
+  await expect(neuve.locator('.album')).toHaveCount(1);
 });
 
 test('fonctionne hors ligne après la première visite', async ({ page, context }) => {
@@ -50,37 +195,16 @@ test('fonctionne hors ligne après la première visite', async ({ page, context 
   await page.reload();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByText('Posemètre FG-20').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Hors ligne' })).toBeVisible();
   await context.setOffline(false);
 });
 
-test('ISO manuel : retour affiché et réglages recalculés', async ({ page }) => {
-  await parcoursSoleilFondFlou(page);
-  await expect(page.locator('.iso-avis')).toContainText('réglage conseillé');
-  await page.getByLabel('ISO (molette ASA)').selectOption('200');
-  await expect(page.locator('.val .num').first()).toHaveText('200');
-  await expect(page.locator('.iso-avis')).toContainText('Surexposition de 1 IL');
-  await expect(page.locator('.val.acc .num').first()).toHaveText('f/8');
-  await page.getByLabel('ISO (molette ASA)').selectOption('800');
-  await expect(page.locator('.iso-avis')).toContainText('push +1');
-  await page.getByRole('button', { name: 'Revenir à 400' }).click();
-  await expect(page.locator('.val.acc .num').first()).toHaveText('f/11');
-});
-
 test('la photo importée est affichée à sa définition d’origine, sans rognage', async ({ page }) => {
   await page.goto('/');
-  const b64 = await page.evaluate(() => {
-    const c = document.createElement('canvas');
-    c.width = 4000;
-    c.height = 3000;
-    const x = c.getContext('2d')!;
-    x.fillStyle = '#88a';
-    x.fillRect(0, 0, 4000, 3000);
-    return c.toDataURL('image/jpeg', 0.95).split(',')[1];
-  });
-  const buffer = Buffer.from(b64, 'base64');
-  await page.locator('input[type=file]').first().setInputFiles({ name: 'scene.jpg', mimeType: 'image/jpeg', buffer });
+  await creer(page, 'Qualité', /HP5/);
+  const buffer = await jpeg(page, false, 4000);
+  await importer(page, buffer);
   const img = page.getByAltText('Photo de la scène');
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(4000);
   const octets = await img.evaluate(async (i: HTMLImageElement) => (await (await fetch(i.src)).arrayBuffer()).byteLength);
@@ -90,31 +214,33 @@ test('la photo importée est affichée à sa définition d’origine, sans rogna
   // cercle de mesure = moitié du petit côté
   const cercle = (await page.locator('.metering').boundingBox())!;
   expect(Math.abs(cercle.width - boite.height / 2)).toBeLessThan(2);
-  expect(Math.abs(cercle.height - cercle.width)).toBeLessThan(1);
   // « Prise de vue » juste sous la photo
+  await bouton(page, /^Nuages/).click();
   const pdv = (await page.getByRole('group', { name: 'Prise de vue' }).boundingBox())!;
   expect(pdv.y).toBeGreaterThan(boite.y + boite.height);
-  // toujours en pleine définition après rechargement
   await page.reload();
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(4000);
 });
 
-test('carnet : supprimer une vue puis la pellicule', async ({ page }) => {
-  await parcoursSoleilFondFlou(page);
-  await page.getByRole('button', { name: estDeplie(page) ? 'Ouvrir le carnet' : 'Noter la vue' }).click();
-  const noter = page.getByRole('button', { name: 'Noter la vue' });
-  await noter.click();
-  await expect(page.locator('.entry')).toHaveCount(1);
-  await noter.click();
-  await expect(page.locator('.entry')).toHaveCount(2);
-  page.once('dialog', (d) => d.dismiss());
-  await page.getByRole('button', { name: 'Supprimer la vue 1' }).click();
-  await expect(page.locator('.entry')).toHaveCount(2);
-  page.on('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Supprimer la vue 1' }).click();
-  await expect(page.locator('.entry')).toHaveCount(1);
-  // pas de doublon de numéro après suppression
-  await expect(page.getByLabel('Vue n°')).toHaveAttribute('placeholder', '3 / 36');
-  await page.getByRole('button', { name: /Supprimer cette pellicule/ }).click();
-  await expect(page.getByText('Le carnet est vide.')).toBeVisible();
+test('les pellicules de l’ancienne version deviennent des albums, sans perte', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Mes albums' })).toBeVisible();
+  await page.evaluate(async () => {
+    const base = await new Promise<IDBDatabase>((ok) => {
+      const r = indexedDB.open('posemetre-fg20');
+      r.onsuccess = () => ok(r.result);
+    });
+    const t = base.transaction(['kv', 'pellicules', 'vues'], 'readwrite');
+    t.objectStore('pellicules').put({ id: 7, filmId: 'trix', filmNom: 'Kodak Tri-X 400', iso: 400, poses: 36, debut: '2026-12-01T10:00:00Z' });
+    t.objectStore('vues').put({
+      pelliculeId: 7, numero: 1, date: '2026-12-01T10:05:00Z', filmNom: 'Kodak Tri-X 400', isoEff: 400, ouverture: 'f/8', vitesse: '1/250',
+      evScene: 12, intentions: ['Fond flou'], texte: 'ancien', filtre: 'Aucun', note: 'souvenir', synchronise: false,
+    });
+    t.objectStore('kv').put({ key: 'parcours', value: JSON.stringify({ version: 1, state: { etape: 'resultat', pelliculeId: 7, filmId: 'trix', iso: 400, texte: 'x', intentions: ['fondFlou', 'figer'], mainLevee: false } }) });
+    await new Promise((ok) => (t.oncomplete = ok));
+    base.close();
+  });
+  await page.reload();
+  await bouton(page, /Kodak Tri-X 400, 1 décembre.*1 \/ 36/).click();
+  await expect(page.getByText('souvenir')).toBeVisible();
 });

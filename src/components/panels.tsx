@@ -1,104 +1,53 @@
 import { useState } from 'react';
-import { LIBELLES_INTENTION, ORDRE_INTENTIONS } from '../domain/exposure';
-import { adequation, filmPersonnalise, LIBELLES_TYPE, type TypeFilm } from '../domain/films';
-import { OBJECTIF } from '../domain/lens';
-import { LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
+import { FILMS, filmPersonnalise, type Film, type TypeFilm } from '../domain/films';
+import { FILTRES, LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
 import { avisIso, borneIso, isosPour } from '../domain/iso';
-import { formatEV, tousLesFilms, useApp, useFilm, useIso, useScene } from '../store';
-import { Icon, Seg, Warn } from './ui';
+import { developpement } from '../domain/films';
+import { CHOIX_INTENTION } from '../domain/synthese';
+import { formatEV, useApp, useFilm, useIso } from '../store';
+import { usePellicule } from './carnet';
+import { Seg, Viewfinder, Warn } from './ui';
 
-// ---------- Film ----------
-
-/** Molette ASA : ISO libre, avec retour sur l'écart à la pellicule. */
-export function IsoPanel() {
-  const film = useFilm();
-  const iso = useIso();
-  const setIso = useApp((s) => s.setIso);
-  const conseille = borneIso(film.iso);
-  // un ISO migré d'une ancienne version peut être hors échelle : on l'affiche quand même
-  const valeurs = [...new Set([...isosPour(film), iso])].sort((x, y) => x - y);
-  const i = valeurs.indexOf(iso);
-  const avis = avisIso(film, iso);
-  const choisir = (v: number) => setIso(v === conseille ? null : v);
-  return (
-    <div className="card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 }}>
-        <label className="label" htmlFor="iso-molette">ISO (molette ASA)</label>
-        {iso !== conseille && (
-          <button type="button" className="link" onClick={() => setIso(null)}>Revenir à {conseille}</button>
-        )}
-      </div>
-      <div className="iso-row">
-        <button type="button" className="btn small" aria-label="ISO inférieur" disabled={i <= 0} onClick={() => choisir(valeurs[i - 1])}>−</button>
-        <select id="iso-molette" className="field mono" value={iso} onChange={(e) => choisir(Number(e.target.value))}>
-          {valeurs.map((v) => (
-            <option key={v} value={v}>{v === conseille ? `${v} (conseillé)` : v}</option>
-          ))}
-        </select>
-        <button type="button" className="btn small" aria-label="ISO supérieur" disabled={i >= valeurs.length - 1} onClick={() => choisir(valeurs[i + 1])}>+</button>
-      </div>
-      <p className={`iso-avis ${avis.niveau}`} role="status">{avis.message}</p>
-    </div>
-  );
+export function Pastille({ film, iso }: { film?: Film; iso?: number }) {
+  const texte = iso ?? (film?.plage ? `${film.plage.min}–${film.plage.max}` : film?.iso);
+  return <span className={`iso-pill ${film?.type ?? 'nb'}`}>{texte}</span>;
 }
 
-type Filtre = 'tous' | TypeFilm;
+// ---------- Choix de la pellicule ----------
 
-export function FilmPanel({ compact = false }: { compact?: boolean }) {
-  const { filmId, setFilm, filmsPerso, ajouterFilm } = useApp();
-  const { mainLevee, photo } = useApp();
-  const scene = useScene();
-  const [filtre, setFiltre] = useState<Filtre>('tous');
+const GROUPES: [TypeFilm, string][] = [
+  ['couleur', 'Couleur'],
+  ['nb', 'Noir et blanc'],
+  ['diapo', 'Diapositive'],
+];
+
+export function ListeFilms({ onChoisir }: { onChoisir: (f: Film) => void }) {
+  const { filmsPerso, ajouterFilm } = useApp();
   const [ajout, setAjout] = useState(false);
   const [nom, setNom] = useState('');
   const [iso, setIso] = useState('400');
   const [type, setType] = useState<TypeFilm>('nb');
-  const films = tousLesFilms(filmsPerso);
-  const liste = films.filter((f) => filtre === 'tous' || f.type === filtre);
-
+  const films = [...FILMS, ...filmsPerso];
   return (
-    <div className="col" style={{ gap: 12 }}>
-      {!compact && (
-        <Seg<Filtre>
-          label="Filtrer les films"
-          value={filtre}
-          onChange={setFiltre}
-          options={[
-            { v: 'tous', label: 'Tous' },
-            { v: 'nb', label: 'N&B' },
-            { v: 'couleur', label: 'Couleur' },
-            { v: 'diapo', label: 'Diapo' },
-          ]}
-        />
-      )}
-      {compact ? (
-        <div className="chips" role="group" aria-label="Film chargé">
-          {films.map((f) => (
-            <button key={f.id} type="button" className="chip" aria-pressed={f.id === filmId} onClick={() => setFilm(f.id)}>
-              {f.nom}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="film-list" role="group" aria-label="Film chargé">
-          {liste.map((f) => {
-            const a = scene ? adequation(f, scene.ev, mainLevee, photo?.contraste) : null;
-            return (
-            <button key={f.id} type="button" className="film" aria-pressed={f.id === filmId} onClick={() => setFilm(f.id)}>
-              <span className={`iso-pill ${f.type}`}>{f.plage ? `${f.plage.min}–${f.plage.max}` : f.iso}</span>
-              <span className="meta">
-                <div className="nom">{f.nom}</div>
-                <div className="lat">
-                  {LIBELLES_TYPE[f.type]} · {f.caractere ?? `latitude ${f.latitude}`}
-                </div>
-                {a && a.niveau !== 'ok' && <div className="lat" style={{ color: 'var(--warn-text)' }}>{a.message}</div>}
-              </span>
-            </button>
-            );
-          })}
-        </div>
-      )}
-
+    <>
+      {GROUPES.map(([t, titre]) => (
+        <section key={t} className="groupe">
+          <h2 className="label">{titre}</h2>
+          <div className="film-list">
+            {films
+              .filter((f) => f.type === t)
+              .map((f) => (
+                <button key={f.id} type="button" className="film" onClick={() => onChoisir(f)}>
+                  <Pastille film={f} />
+                  <span className="meta">
+                    <span className="nom">{f.plage ? f.nom.replace(/ \d+–\d+$/, '') : f.nom}</span>
+                    <span className="lat">{f.caractere ?? 'Film personnalisé'}</span>
+                  </span>
+                </button>
+              ))}
+          </div>
+        </section>
+      ))}
       {ajout ? (
         <form
           className="card"
@@ -106,19 +55,19 @@ export function FilmPanel({ compact = false }: { compact?: boolean }) {
             e.preventDefault();
             const n = parseInt(iso, 10);
             if (!nom.trim() || !(n >= 6 && n <= 6400)) return;
-            ajouterFilm(filmPersonnalise(nom.trim(), n, type));
-            setAjout(false);
-            setNom('');
+            const f = filmPersonnalise(nom.trim(), n, type);
+            ajouterFilm(f);
+            onChoisir(f);
           }}
         >
           <label className="label" htmlFor="film-nom">Nom du film</label>
           <input id="film-nom" className="field" value={nom} onChange={(e) => setNom(e.target.value)} placeholder="Ex. Kentmere 400" required />
           <div className="grid2">
-            <div className="col" style={{ gap: 6 }}>
+            <div className="col serre">
               <label className="label" htmlFor="film-iso">ISO</label>
-              <input id="film-iso" className="field mono" inputMode="numeric" value={iso} onChange={(e) => setIso(e.target.value)} />
+              <input id="film-iso" className="field mono" type="number" min={6} max={6400} required value={iso} onChange={(e) => setIso(e.target.value)} />
             </div>
-            <div className="col" style={{ gap: 6 }}>
+            <div className="col serre">
               <label className="label" htmlFor="film-type">Type</label>
               <select id="film-type" className="field" value={type} onChange={(e) => setType(e.target.value as TypeFilm)}>
                 <option value="nb">N&B</option>
@@ -129,141 +78,158 @@ export function FilmPanel({ compact = false }: { compact?: boolean }) {
           </div>
           <div className="grid2">
             <button type="button" className="btn small" onClick={() => setAjout(false)}>Annuler</button>
-            <button type="submit" className="btn small primary">Ajouter</button>
+            <button type="submit" className="btn small primary">Choisir ce film</button>
           </div>
         </form>
       ) : (
-        <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => setAjout(true)}>
-          + Ajouter un film personnalisé
+        <button type="button" className="link gauche" onClick={() => setAjout(true)}>
+          + Ajouter une autre pellicule
         </button>
       )}
-
-      <IsoPanel />
-    </div>
+    </>
   );
 }
 
-// ---------- Rendu souhaité ----------
+// ---------- ISO ----------
 
-export function IntentionPanel() {
-  const { texte, setTexte, intentions, basculer, auto } = useApp();
+/** Repères du film en un geste, et toute la molette ASA en dessous. */
+export function ChoixIso() {
+  const film = useFilm();
+  const iso = useIso();
+  const { setIso, retour } = useApp();
+  const { nb } = usePellicule();
+  const conseille = borneIso(film.iso);
+  const reperes = film.plage ? film.plage.reperes.map((r) => r.iso) : [film.iso / 2, film.iso, film.iso * 2, film.iso * 4].map((v) => borneIso(Math.round(v)));
+  const valeurs = [...new Set([...isosPour(film), iso])].sort((x, y) => x - y);
+  const avis = avisIso(film, iso);
+  const note = (v: number) => {
+    if (film.plage) return ({ 100: 'doux', 200: 'équilibré', 400: 'contrasté' } as Record<number, string>)[v] ?? '';
+    if (v === conseille) return 'conseillé';
+    if (v < conseille) return 'plus de lumière';
+    const d = developpement(film, v);
+    return d.type === 'normal' ? 'dév. normal' : d.type === 'pousse' ? `poussé +${d.crans}` : 'déconseillé';
+  };
+  const uniques = [...new Set(reperes)];
   return (
     <div className="col">
-      <div className="col" style={{ gap: 8 }}>
-        <label className="label" htmlFor="desc">Décrivez le résultat souhaité</label>
-        <textarea
-          id="desc"
-          className="field"
-          rows={3}
-          value={texte}
-          onChange={(e) => setTexte(e.target.value)}
-          placeholder="Ex. portrait, fond flou, ciel préservé"
-        />
+      <div className="iso-tuiles" role="group" aria-label="ISO conseillés" style={{ gridTemplateColumns: `repeat(${uniques.length === 4 ? 2 : uniques.length}, minmax(0, 1fr))` }}>
+        {uniques.map((v) => (
+          <button key={v} type="button" aria-pressed={v === iso} onClick={() => setIso(v)}>
+            <b>{v}</b>
+            <span>{note(v)}</span>
+          </button>
+        ))}
       </div>
-      <div className="col" style={{ gap: 8 }}>
-        <span className="label">Intentions rapides</span>
-        <div className="chips">
-          {ORDRE_INTENTIONS.map((i) => (
-            <button key={i} type="button" className="chip" aria-pressed={intentions.includes(i)} onClick={() => basculer(i)}>
-              {LIBELLES_INTENTION[i]}
-              {auto.includes(i) && intentions.includes(i) && <span className="sr-only"> (détecté dans le texte)</span>}
-            </button>
+      <p className={`iso-avis ${avis.niveau}`} role="status">{avis.message}</p>
+      {nb > 0 && (
+        <p className="iso-avis">
+          {nb === 1 ? 'Une vue est déjà notée' : `${nb} vues sont déjà notées`} sur cette pellicule : elle se développe en une seule fois, gardez le même ISO si possible.
+        </p>
+      )}
+      <div className="ligne">
+        <label className="label" htmlFor="iso-molette">Autre valeur (molette ASA)</label>
+        <select id="iso-molette" className="field mono court" value={iso} onChange={(e) => setIso(Number(e.target.value))}>
+          {valeurs.map((v) => (
+            <option key={v} value={v}>{v}</option>
           ))}
-        </div>
+        </select>
       </div>
-      <div className="col" style={{ gap: 8 }}>
-        <span className="label">Objectif</span>
-        <span className="badge plain" style={{ alignSelf: 'flex-start', minHeight: 40 }}>
-          {OBJECTIF.nom}
-        </span>
-      </div>
+      <button type="button" className="btn primary" onClick={retour}>Valider</button>
     </div>
   );
 }
 
-// ---------- Prise de vue (affichée sous la photo) ----------
+// ---------- Prise de vue et résultat souhaité ----------
 
 export function PriseDeVue() {
   const { mainLevee, setMainLevee } = useApp();
   return (
-    <div className="col" style={{ gap: 8 }}>
-      <span className="label">Prise de vue</span>
-      <Seg<boolean>
-        label="Prise de vue"
-        value={mainLevee}
-        onChange={setMainLevee}
-        options={[
-          { v: true, label: 'Main levée' },
-          { v: false, label: 'Trépied' },
-        ]}
-      />
+    <Seg<boolean>
+      label="Prise de vue"
+      value={mainLevee}
+      onChange={setMainLevee}
+      options={[
+        { v: true, label: 'Main levée' },
+        { v: false, label: 'Trépied' },
+      ]}
+    />
+  );
+}
+
+export function ResultatSouhaite() {
+  const { intentions, choisirIntention } = useApp();
+  const actuelle = intentions[0] ?? null;
+  return (
+    <div className="chips" role="group" aria-label="Résultat souhaité">
+      {CHOIX_INTENTION.map(({ id, nom }) => (
+        <button key={nom} type="button" className="chip" aria-pressed={id === actuelle} onClick={() => choisirIntention(id)}>
+          {nom}
+        </button>
+      ))}
     </div>
   );
 }
 
-// ---------- Lumière sur place ----------
+// ---------- Lumière ----------
 
-export function LightPanel() {
-  const { photo, lumiere, setLumiere } = useApp();
-  const scene = useScene();
-  const sansExif = !!photo && photo.ev100Exif === null;
+export function ChoixLumiere({ apres }: { apres?: () => void }) {
+  const { photo, lumiere, setLumiere, filtreId, setFiltre } = useApp();
+  const lue = photo && photo.ev100Exif !== null ? photo.ev100Exif + photo.correctionIL : null;
+  const choix = (['auto', 'soleil', 'nuages', 'ombre', 'interieur'] as Lumiere[]).filter((l) => l !== 'auto' || lue !== null);
   return (
-    <div className="col" style={{ gap: 8 }}>
-      {sansExif && (
-        <Warn>
-          Pas d’EXIF dans cette image (capture d’écran ou photo partagée par messagerie). Choisissez la lumière sur place.
-        </Warn>
-      )}
-      <span className="label">Lumière sur place</span>
-      <Seg<Lumiere>
-        label="Lumière sur place"
-        value={lumiere}
-        onChange={setLumiere}
-        options={(['auto', 'soleil', 'nuages', 'ombre'] as Lumiere[]).map((l) => ({
-          v: l,
-          label: LIBELLES_LUMIERE[l],
-          disabled: l === 'auto' && (!photo || photo.ev100Exif === null),
-        }))}
-      />
-      <span className="muted" style={{ fontSize: 12 }}>
-        {lumiere === 'auto'
-          ? scene
-            ? `Auto : lumière lue dans l’EXIF (${formatEV(scene.ev)}).`
-            : 'Auto indisponible : choisissez une lumière.'
-          : `${LIBELLES_LUMIERE[lumiere]} : IL ${PRESETS_IL[lumiere]} à ISO 100, remplace l’EXIF.`}
-      </span>
-    </div>
-  );
-}
-
-export function SceneChips() {
-  const photo = useApp((s) => s.photo);
-  const scene = useScene();
-  if (!photo && !scene) return null;
-  return (
-    <div className="overlay-chips">
-      <span className="ochip">{scene ? `Lumière ≈ ${formatEV(scene.ev)}` : 'Lumière : à choisir'}</span>
-      {photo && <span className="ochip">Contraste : {photo.contraste}</span>}
-    </div>
-  );
-}
-
-export function Recap() {
-  const { photo, aller } = useApp();
-  const film = useFilm();
-  const iso = useIso();
-  const scene = useScene();
-  return (
-    <div className="recap">
-      {photo ? <img src={photo.miniature} alt="" /> : <Icon name="camera" size={40} color="var(--text-muted)" />}
-      <div className="txt">
-        <div style={{ fontWeight: 600 }}>
-          {film.nom}
-          {iso !== film.iso ? ` · réglé à ISO ${iso}` : ''}
-        </div>
-        <div className="mono muted">{scene ? `${formatEV(scene.ev)} mesuré` : 'Lumière à choisir'}</div>
+    <div className="col">
+      <div className="col serre" role="group" aria-label="Lumière sur place">
+        {choix.map((l) => (
+          <button
+            key={l}
+            type="button"
+            className="option"
+            aria-pressed={l === lumiere}
+            onClick={() => {
+              setLumiere(l);
+              apres?.();
+            }}
+          >
+            <span>{LIBELLES_LUMIERE[l]}</span>
+            <span className="muted">{formatEV(l === 'auto' ? lue! : PRESETS_IL[l])}</span>
+          </button>
+        ))}
       </div>
-      <button type="button" className="link" onClick={() => aller('capture')}>Refaire</button>
+      <div className="ligne">
+        <label className="label" htmlFor="filtre">Filtre vissé sur l’objectif</label>
+        <select id="filtre" className="field court" value={filtreId} onChange={(e) => setFiltre(e.target.value)}>
+          {FILTRES.map((f) => (
+            <option key={f.id} value={f.id}>{f.nom}</option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Photo en grand ----------
+
+export function PhotoEnGrand() {
+  const photo = useApp((s) => s.photo);
+  const [zones, setZones] = useState(false);
+  if (!photo) return null;
+  return (
+    <div className="col">
+      <Viewfinder photo={photo} zones={zones} />
+      <button type="button" className="chip gauche" aria-pressed={zones} onClick={() => setZones(!zones)}>
+        Zones claires et sombres
+      </button>
+      {zones && (
+        <div className="legend">
+          <span><i style={{ background: 'var(--accent)' }} />Hautes lumières {photo.hautesLumieres.toFixed(0)} %</span>
+          <span><i style={{ background: 'var(--slide)' }} />Ombres bouchées {photo.ombres.toFixed(0)} %</span>
+        </div>
+      )}
+      <p className="iso-avis">
+        Contraste {photo.contraste} ({photo.contrasteIL.toFixed(1).replace('.', ',')} IL entre ombres et lumières).
+        {photo.exif && ` Téléphone : ${photo.exif.exposureTime! >= 1 ? `${photo.exif.exposureTime} s` : `1/${Math.round(1 / photo.exif.exposureTime!)}`}, f/${photo.exif.fNumber}, ISO ${photo.exif.iso}.`}
+      </p>
+      {!photo.fiable && <Warn niveau="info">Mesure peu fiable : la photo a été prise en HDR ou en mode nuit.</Warn>}
     </div>
   );
 }

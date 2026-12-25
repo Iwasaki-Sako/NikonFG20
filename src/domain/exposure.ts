@@ -356,16 +356,22 @@ export function formatIL(x: number): string {
   return `${signe}${entier ? entier : ''}${entier && frac ? ' ' : ''}${frac}`;
 }
 
-/** Conseil « montez l'ISO d'un cran », selon ce que le film accepte vraiment. */
-function pisteIso(film: Film, isoEff: number): string | null {
+/** ISO supérieur que le film accepte vraiment (un cran au plus), ou null. */
+export function isoSuperieur(film: Film, isoEff: number): { iso: number; pousse: number } | null {
   // film à plage : on vise au plus son maximum
-  const cible = film.plage ? Math.min(isoEff * 2, film.plage.max) : isoEff * 2;
-  if (cible <= isoEff || cible > ISO_MAX) return null;
-  const dev = developpement(film, cible);
+  const iso = film.plage ? Math.min(isoEff * 2, film.plage.max) : isoEff * 2;
+  if (iso <= isoEff || iso > ISO_MAX) return null;
+  const dev = developpement(film, iso);
   if (dev.type === 'impossible') return null;
-  return dev.type === 'normal'
-    ? `réglez ISO ${cible}, développement normal`
-    : `réglez ISO ${cible} avec un développement poussé (push +${dev.crans}) pour toute la pellicule`;
+  return { iso, pousse: dev.type === 'pousse' ? dev.crans : 0 };
+}
+
+function pisteIso(film: Film, isoEff: number): string | null {
+  const s = isoSuperieur(film, isoEff);
+  if (!s) return null;
+  return s.pousse
+    ? `réglez ISO ${s.iso} avec un développement poussé (push +${s.pousse}) pour toute la pellicule`
+    : `réglez ISO ${s.iso}, développement normal`;
 }
 
 export function calculer(e: Entree): Resultat {

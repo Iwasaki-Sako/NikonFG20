@@ -10,7 +10,6 @@ import {
   type Entree,
 } from './exposure';
 import { FILMS, correctionReciprocite } from './films';
-import { analyserTexte } from './text';
 import { analyserLuminance, dansCercle, niveauContraste } from './metering';
 
 const film = (id: string) => FILMS.find((f) => f.id === id)!;
@@ -125,28 +124,6 @@ describe('BrightnessValue', () => {
     const m = evDepuisExif({ fNumber: 1.8, exposureTime: 1 / 640, iso: 50, brightnessValue: 4 })!;
     expect(m.fiable).toBe(false);
     expect(evDepuisExif({ fNumber: 1.8, exposureTime: 1 / 640, iso: 50, brightnessValue: 7 })!.fiable).toBe(true);
-  });
-});
-
-describe('analyse du texte', () => {
-  it('portrait, fond flou, ciel préservé', () => {
-    const i = analyserTexte('Portrait, fond flou, ciel préservé');
-    expect(i).toContain('fondFlou');
-    expect(i).toContain('ciel');
-  });
-  it('paysage net / enfant qui court / cascade soyeuse / contre-jour / grain', () => {
-    expect(analyserTexte('un paysage bien net')).toContain('toutNet');
-    expect(analyserTexte('mon enfant qui court')).toContain('figer');
-    expect(analyserTexte('cascade soyeuse')).toContain('file');
-    expect(analyserTexte('silhouette en contre-jour')).toContain('silhouette');
-    expect(analyserTexte('Très granuleux')).toContain('grain');
-    expect(analyserTexte('les vagues')).toContain('figer');
-    expect(analyserTexte('détails sombres du sous-bois')).toContain('ombres');
-  });
-  it('« flou de bougé » = filé, pas fond flou', () => {
-    const i = analyserTexte('un flou de bougé');
-    expect(i).toContain('file');
-    expect(i).not.toContain('fondFlou');
   });
 });
 

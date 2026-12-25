@@ -19,6 +19,8 @@ const paths = {
   camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  next: <path d="M9 6l6 6-6 6" />,
   download: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M5 20h14" /></>,
   film: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 3v18M16 3v18M4 8h4M4 13h4M16 8h4M16 13h4" /></>,
 } as const;
@@ -62,12 +64,16 @@ export function useOnline(): boolean {
   return on;
 }
 
-let toastSetter: ((m: string | null) => void) | null = null;
-export function toast(m: string) {
-  toastSetter?.(m);
+interface Message {
+  texte: string;
+  action?: { label: string; faire: () => void };
+}
+let toastSetter: ((m: Message | null) => void) | null = null;
+export function toast(texte: string, action?: Message['action']) {
+  toastSetter?.({ texte, action });
 }
 export function Toaster() {
-  const [m, setM] = useState<string | null>(null);
+  const [m, setM] = useState<Message | null>(null);
   useEffect(() => {
     toastSetter = setM;
     return () => {
@@ -76,10 +82,26 @@ export function Toaster() {
   }, []);
   useEffect(() => {
     if (!m) return;
-    const t = setTimeout(() => setM(null), 2600);
+    const t = setTimeout(() => setM(null), m.action ? 6000 : 2600);
     return () => clearTimeout(t);
   }, [m]);
-  return m ? <div className="toast" role="status">{m}</div> : null;
+  if (!m) return null;
+  return (
+    <div className="toast">
+      <span role="status">{m.texte}</span>
+      {m.action && (
+        <button
+          type="button"
+          onClick={() => {
+            m.action!.faire();
+            setM(null);
+          }}
+        >
+          {m.action.label}
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** Import d'une photo (appareil ou galerie) → analyse → store + historique local. */
@@ -155,22 +177,45 @@ export function FileButton({
 
 // ---------- Éléments partagés ----------
 
-export function NetBadge() {
+/** Rien à signaler en ligne : l'appli calcule tout sur le téléphone. */
+export function HorsLigne() {
   const online = useOnline();
+  if (online) return null;
   return (
     <span className="badge" role="status">
-      {online ? <Icon name="bars" size={14} color="var(--ok)" sw={2} /> : <Icon name="offline" size={14} color="var(--accent)" sw={2} />}
-      {online ? 'Réseau mobile' : 'Hors ligne'}
+      <Icon name="offline" size={14} color="var(--accent)" sw={2} /> Hors ligne
     </span>
   );
 }
 
-export function NetHint() {
-  const online = useOnline();
+/** Panneau qui monte du bas ; le bouton retour d'Android le ferme. */
+export function Panneau({ titre, children }: { titre: string; children: ReactNode }) {
+  const retour = useApp((s) => s.retour);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const avant = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    document.body.style.overflow = 'hidden';
+    const f = (e: KeyboardEvent) => e.key === 'Escape' && useApp.getState().retour();
+    window.addEventListener('keydown', f);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', f);
+      avant?.focus?.();
+    };
+  }, []);
   return (
-    <p className="hint">
-      {online ? 'Réseau mobile : carnet synchronisé, calcul toujours local' : 'Hors ligne : tout est calculé sur le téléphone'}
-    </p>
+    <div className="voile" onClick={(e) => e.target === e.currentTarget && retour()}>
+      <div className="panneau" role="dialog" aria-modal="true" aria-label={titre} ref={ref} tabIndex={-1}>
+        <header>
+          <h2>{titre}</h2>
+          <button type="button" className="icon-btn" aria-label="Fermer" onClick={retour}>
+            <Icon name="close" />
+          </button>
+        </header>
+        <div className="corps">{children}</div>
+      </div>
+    </div>
   );
 }
 
@@ -266,15 +311,6 @@ export function InstallBanner() {
   );
 }
 
-export function Brand() {
-  return (
-    <div className="brand">
-      <Icon name="logo" size={28} color="var(--accent)" />
-      <span>Posemètre FG-20</span>
-    </div>
-  );
-}
-
 export function Seg<T extends string | number | boolean>({
   options,
   value,
@@ -318,35 +354,15 @@ function useSource(photo: PhotoAnalysee | null): string | undefined {
   return orig && orig.id === id ? orig.url : photo?.miniature;
 }
 
-export function Viewfinder({
-  photo,
-  zones,
-  children,
-  empty,
-}: {
-  photo: PhotoAnalysee | null;
-  zones?: boolean;
-  children?: ReactNode;
-  empty?: ReactNode;
-}) {
+/** Photo entière, jamais rognée, avec le cercle de mesure du FG-20. */
+export function Viewfinder({ photo, zones, children }: { photo: PhotoAnalysee; zones?: boolean; children?: ReactNode }) {
   const src = useSource(photo);
   const [ratio, setRatio] = useState(3 / 4);
   return (
-    <div className={photo ? 'viewfinder photo' : 'viewfinder'} style={{ '--ar': ratio } as CSSProperties}>
-      {photo ? (
-        <img
-          src={src}
-          alt="Photo de la scène"
-          // cadre aux proportions de la photo : rien n'est rogné
-          onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
-        />
-      ) : <div className="empty">{empty}</div>}
-      {photo && zones && <img className="zones" src={photo.zones} alt="" aria-hidden="true" />}
+    <div className="viewfinder" style={{ '--ar': ratio } as CSSProperties}>
+      <img src={src} alt="Photo de la scène" onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)} />
+      {zones && <img className="zones" src={photo.zones} alt="" aria-hidden="true" />}
       <div className="metering" aria-hidden="true" />
-      <span className="corner tl" aria-hidden="true" />
-      <span className="corner tr" aria-hidden="true" />
-      <span className="corner bl" aria-hidden="true" />
-      <span className="corner br" aria-hidden="true" />
       {children}
     </div>
   );

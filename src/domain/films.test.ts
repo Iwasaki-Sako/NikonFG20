@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculer, type Intention } from './exposure';
-import { adequation, correctionReciprocite, developpement, FILMS } from './films';
+import { correctionReciprocite, developpement, FILMS } from './films';
 import { avisIso } from './iso';
 
 const film = (id: string) => FILMS.find((f) => f.id === id)!;
@@ -64,12 +64,5 @@ describe('ce que chaque film accepte', () => {
     expect(code(t, 'uneSeconde')).toBeTruthy();
     const v = calculer({ evScene: 0, film: film('velvia50'), push: 0, intentions: [], mainLevee: false, impose: { type: 'ouverture', n: 11 } });
     expect(code(v, 'poseMax')).toBeTruthy();
-  });
-  it('adéquation à la lumière', () => {
-    expect(adequation(film('hp5'), 11, true).niveau).toBe('ok');
-    expect(adequation(film('velvia50'), 7, true).niveau).toBe('non');
-    expect(adequation(film('velvia50'), 7, false).niveau).toBe('ok');
-    expect(adequation(film('velvia50'), 15, true, 'fort').niveau).toBe('limite');
-    expect(adequation(film('fp4'), 8.2, true).niveau).toBe('limite');
   });
 });

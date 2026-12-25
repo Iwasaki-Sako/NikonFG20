@@ -6,8 +6,11 @@ export interface KV {
   value: string;
 }
 
+/** Un album = une pellicule. */
 export interface Pellicule {
   id?: number;
+  /** absent sur les pellicules créées avant les albums */
+  nom?: string;
   filmId: string;
   filmNom: string;
   iso: number;
@@ -29,6 +32,7 @@ export interface Vue {
   texte: string;
   filtre: string;
   note: string;
+  lieu?: string;
   miniature?: string;
   lat?: number;
   lon?: number;

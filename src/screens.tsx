@@ -1,416 +1,320 @@
-import { useState } from 'react';
-import { useLive } from './components/carnet';
-import { db } from './db';
-import { OBJECTIF } from './domain/lens';
-import { formatEV, useApp, useFilm, useIso, useResultat, useScene } from './store';
-import { exporter, CarnetForm, ListeVues, nouvellePellicule, usePellicule } from './components/carnet';
-import { FilmPanel, IntentionPanel, IsoPanel, LightPanel, PriseDeVue, Recap, SceneChips } from './components/panels';
-import { Avertissements, Bagues, Conseils, Equivalences, Pourquoi, Valeurs } from './components/reglages';
-import { Brand, FileButton, Icon, InstallBanner, NetBadge, NetHint, Viewfinder, Warn, useImport, useWide } from './components/ui';
-import type { PhotoAnalysee } from './lib/image';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { creerAlbum, exporter, FicheVue, ListeVues, nomAlbum, noterVue, supprimerAlbum, useLive, usePellicule } from './components/carnet';
+import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
+import { Astuce, Conseils, Reglage } from './components/reglages';
+import { FileButton, HorsLigne, Icon, InstallBanner, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
+import { db, type Pellicule } from './db';
+import type { Film } from './domain/films';
+import { FILTRES, LIBELLES_LUMIERE } from './domain/presets';
+import { formatEV, tousLesFilms, useApp, useFilm, useIso, useResultat, useScene } from './store';
 
-function Back({ label }: { label: string }) {
+function Retour({ label }: { label: string }) {
+  const retour = useApp((s) => s.retour);
   return (
-    <button type="button" className="icon-btn" aria-label={label} onClick={() => history.back()}>
+    <button type="button" className="icon-btn retour" aria-label={label} onClick={retour}>
       <Icon name="back" size={24} sw={2} />
     </button>
   );
 }
 
-function ShutterBar({ apres }: { apres: (p: PhotoAnalysee) => void }) {
-  const aller = useApp((s) => s.aller);
-  const { busy, traiter } = useImport();
-  return (
-    <div className="shutter-bar">
-      <button type="button" className="tile" onClick={() => aller('galerie')}>
-        <Icon name="gallery" />
-        <span>Galerie</span>
-      </button>
-      <FileButton capture className="shutter" label="Prendre la photo" onFile={(f) => traiter(f, apres)}>
-        <span style={busy ? { opacity: 0.5 } : undefined} />
-      </FileButton>
-      <button type="button" className="tile" onClick={() => aller('carnet')}>
-        <Icon name="notebook" />
-        <span>Carnet</span>
-      </button>
-    </div>
-  );
-}
-
-const videViseur = (
-  <>
-    <Icon name="camera" size={40} />
-    <span>Touchez le déclencheur pour photographier la scène, ou importez une photo.</span>
-  </>
-);
-
-// ======================= PLIÉ =======================
-
-export function Capture() {
-  const { photo, aller } = useApp();
-  const scene = useScene();
-  return (
-    <main className="screen">
-      <header className="topbar">
-        <Brand />
-        <NetBadge />
-      </header>
-      <InstallBanner />
-      <div className="col" style={{ gap: 6 }}>
-        <h1 className="h1">Cadrez la scène</h1>
-        <p className="lead">Prenez la photo ou importez-la depuis la galerie. Le centre du cadre compte le plus, comme sur le FG-20.</p>
-      </div>
-      <Viewfinder photo={photo} empty={videViseur}>
-        <span className="zone-label">Zone pondérée centrale (60 %)</span>
-        <SceneChips />
-      </Viewfinder>
-      <PriseDeVue />
-      {photo && !scene && <LightPanel />}
-      {photo && scene && (
-        <button type="button" className="btn primary" onClick={() => aller('film')}>
-          Continuer : choisir le film
-        </button>
-      )}
-      {!photo && (
-        <button type="button" className="link" style={{ alignSelf: 'center' }} onClick={() => aller('film')}>
-          Sans photo : choisir la lumière à la main
-        </button>
-      )}
-      <div className="actions col" style={{ gap: 12 }}>
-        <ShutterBar apres={(p) => p.ev100Exif !== null && aller('film')} />
-        <NetHint />
-      </div>
-    </main>
-  );
-}
-
-export function Galerie() {
-  const wide = useWide();
-  const { photo, setPhoto, aller } = useApp();
-  const scene = useScene();
-  const { busy, traiter } = useImport();
-  const recentes = useLive(() => db.photos.orderBy('ajoutee').reverse().toArray(), [], [] as PhotoAnalysee[]);
-
-  const grille = (
-    <div className="col">
-      <FileButton className="btn" label="Choisir une photo dans la galerie" onFile={(f) => traiter(f)}>
-        <Icon name="gallery" /> {busy ? 'Analyse…' : 'Importer depuis la galerie'}
-      </FileButton>
-      <span className="label">Récentes</span>
-      {recentes.length ? (
-        <div className="thumbs" role="group" aria-label="Photos récentes">
-          {recentes.map((p) => (
-            <button key={p.id} type="button" aria-pressed={photo?.id === p.id} aria-label={`Photo du ${new Date(p.date).toLocaleDateString('fr-FR')}`} onClick={() => setPhoto(p)}>
-              <img src={p.miniature} alt="" />
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p className="muted" style={{ margin: 0, fontSize: 14 }}>Aucune photo importée pour l’instant.</p>
-      )}
-    </div>
-  );
-
-  const details = photo ? (
-    <div className="col">
-      <Viewfinder photo={photo}>
-        <SceneChips />
-      </Viewfinder>
-      <div className="card">
-        <span className="muted" style={{ fontSize: 13 }}>
-          {new Date(photo.date).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}
-        </span>
-        {photo.exif ? (
-          <span className="mono" style={{ fontSize: 14 }}>
-            {photo.exif.exposureTime! >= 1 ? `${photo.exif.exposureTime} s` : `1/${Math.round(1 / photo.exif.exposureTime!)}`} · f/{photo.exif.fNumber} · ISO {photo.exif.iso}
-          </span>
-        ) : (
-          <span className="muted" style={{ fontSize: 14 }}>EXIF absents</span>
-        )}
-        {photo.ev100Exif !== null && (
-          <span style={{ fontSize: 14 }}>
-            Lumière mesurée ≈ <span className="mono">{formatEV(photo.ev100Exif + photo.correctionIL)}</span>
-            {!photo.fiable && <span style={{ color: 'var(--warn-text)' }}> · mesure peu fiable (HDR ou mode nuit ?)</span>}
-          </span>
-        )}
-      </div>
-      <LightPanel />
-      <button type="button" className="btn primary" disabled={!scene} onClick={() => aller(wide ? 'capture' : 'film')}>
-        Utiliser cette photo
-      </button>
-    </div>
-  ) : null;
-
-  return (
-    <main className={wide ? 'wide' : 'screen'}>
-      <header className="topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <Back label="Retour" />
-          <h1 className="h1" style={{ fontSize: wide ? 20 : 22 }}>Galerie</h1>
-        </div>
-        <NetBadge />
-      </header>
-      {wide ? (
-        <div className="cols">
-          {grille}
-          {details ?? <p className="muted">Choisissez une photo pour voir ses EXIF et la lumière mesurée.</p>}
-        </div>
-      ) : (
-        <>
-          {details}
-          {grille}
-        </>
-      )}
-    </main>
-  );
-}
-
-export function Film() {
-  const aller = useApp((s) => s.aller);
-  return (
-    <main className="screen">
-      <header className="topbar">
-        <Back label="Retour à la capture" />
-        <NetBadge />
-      </header>
-      <h1 className="h1">Film chargé</h1>
-      <FilmPanel />
-      <div className="actions">
-        <button type="button" className="btn primary" style={{ width: '100%' }} onClick={() => aller('intention')}>
-          Continuer : rendu souhaité
-        </button>
-      </div>
-    </main>
-  );
-}
-
-export function Intention() {
-  const aller = useApp((s) => s.aller);
-  const scene = useScene();
-  return (
-    <main className="screen">
-      <header className="topbar">
-        <Back label="Retour au film" />
-        <NetBadge />
-      </header>
-      <Recap />
-      <h1 className="h1">Rendu souhaité</h1>
-      <IntentionPanel />
-      {!scene && <LightPanel />}
-      <div className="actions">
-        <button type="button" className="btn primary" style={{ width: '100%' }} disabled={!scene} onClick={() => aller('resultat')}>
-          <Icon name="target" size={20} sw={2} /> Calculer les réglages
-        </button>
-      </div>
-    </main>
-  );
-}
-
-export function Resultat() {
-  const r = useResultat();
-  const scene = useScene();
-  const film = useFilm();
-  const aller = useApp((s) => s.aller);
-  if (!r || !scene) return <SansMesure />;
-  return (
-    <main className="screen">
-      <header className="topbar">
-        <Back label="Modifier le rendu souhaité" />
-        <span className="mono muted" style={{ fontSize: 12 }}>{film.nom.replace(/^(Ilford|Kodak|Fujicolor|Fujichrome) /, '')} · {OBJECTIF.nom}</span>
-      </header>
-      <h1 className="h1">Réglez votre FG-20</h1>
-      <Valeurs r={r} />
-      <Bagues r={r} />
-      <IsoPanel />
-      <Avertissements r={r} />
-      {!scene.fiable && <Warn niveau="info">Mesure peu fiable : l’EXIF et la luminosité divergent (HDR, mode nuit). Bracketez.</Warn>}
-      <p style={{ margin: 0, fontSize: 13, color: 'var(--text-2)' }}>{r.explication}</p>
-      <Equivalences r={r} />
-      <Conseils r={r} />
-      <div className="grid2 actions">
-        <button type="button" className="btn" onClick={() => aller('capture')}>Nouvelle mesure</button>
-        <button type="button" className="btn primary" onClick={() => aller('carnet')}>Noter la vue</button>
-      </div>
-    </main>
-  );
-}
-
-function SansMesure() {
-  const aller = useApp((s) => s.aller);
-  return (
-    <main className="screen">
-      <header className="topbar">
-        <Back label="Retour" />
-        <NetBadge />
-      </header>
-      <h1 className="h1">Lumière inconnue</h1>
-      <p className="lead">Prenez une photo de la scène ou choisissez la lumière sur place pour obtenir des réglages.</p>
-      <LightPanel />
-      <button type="button" className="btn primary" onClick={() => aller('capture')}>Mesurer la scène</button>
-    </main>
-  );
-}
-
-export function Carnet() {
-  const wide = useWide();
-  const r = useResultat();
+function EnteteAlbum({ retour, children }: { retour: string; children?: ReactNode }) {
   const film = useFilm();
   const iso = useIso();
   const { pellicule, nb } = usePellicule();
   return (
-    <main className={wide ? 'wide' : 'screen'}>
-      <header className="topbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <Back label="Retour" />
-          <h1 className="h1" style={{ fontSize: wide ? 20 : 22 }}>Carnet</h1>
-        </div>
-        <NetBadge />
-      </header>
-      <div className={wide ? 'cols' : 'col'}>
-        <div className="col">
-          <div className="card">
-            <span className="label">Pellicule en cours</span>
-            {pellicule ? (
-              <span style={{ fontSize: 14 }}>
-                {pellicule.filmNom} · ISO {pellicule.iso} — <span className="mono">{nb} / {pellicule.poses}</span> vues
-              </span>
-            ) : (
-              <span className="muted" style={{ fontSize: 14 }}>Aucune pellicule ouverte.</span>
-            )}
-            <button type="button" className="btn small" onClick={() => nouvellePellicule(film.id, film.nom, iso)}>
-              <Icon name="plus" size={18} /> Nouvelle pellicule ({film.nom})
-            </button>
-          </div>
-          {r ? <CarnetForm r={r} /> : <p className="muted" style={{ margin: 0 }}>Faites une mesure pour noter une vue.</p>}
-          <div className="grid2">
-            <button type="button" className="btn small" onClick={() => exporter('json')}><Icon name="download" size={18} /> JSON</button>
-            <button type="button" className="btn small" onClick={() => exporter('csv')}><Icon name="download" size={18} /> CSV</button>
-          </div>
-        </div>
-        <div className="col">
-          <span className="label">Vues de la pellicule</span>
-          <ListeVues />
-        </div>
-      </div>
-    </main>
-  );
-}
-
-// ======================= DÉPLIÉ =======================
-
-function WideHeader({ filmNom }: { filmNom?: string }) {
-  return (
     <header className="topbar">
-      <Brand />
-      <div className="right">
-        {filmNom && <span className="badge plain">{filmNom}</span>}
-        <span className="badge plain">Nikkor 50 mm f/1.8</span>
-        <NetBadge />
+      <Retour label={retour} />
+      <div className="titre-album">
+        <h1>{pellicule ? nomAlbum(pellicule) : ' '}</h1>
+        <span>{film.nom.replace(' 100–400', '')} · ISO {iso}</span>
       </div>
+      <HorsLigne />
+      <span className="pilule fixe" aria-label={`${nb} ${nb > 1 ? 'vues' : 'vue'} sur ${pellicule?.poses ?? 36}`}>{nb} / {pellicule?.poses ?? 36}</span>
+      {children}
     </header>
   );
 }
 
-export function CaptureDeplie() {
-  const { photo, aller } = useApp();
-  const scene = useScene();
+// ---------- 1. Mes albums ----------
+
+export function Albums() {
+  const { aller, setNomNeuf, ouvrirAlbum, filmsPerso } = useApp();
+  const albums = useLive<{ p: Pellicule; nb: number }[] | null>(
+    async () => {
+      const ps = await db.pellicules.reverse().toArray();
+      return Promise.all(ps.map(async (p) => ({ p, nb: await db.vues.where('pelliculeId').equals(p.id!).count() })));
+    },
+    [],
+    null,
+  );
+  const films = tousLesFilms(filmsPerso);
   return (
-    <main className="wide capture-wide">
-      <WideHeader />
+    <main className="screen">
+      <header className="topbar">
+        <h1 className="h1">Mes albums</h1>
+        <HorsLigne />
+      </header>
       <InstallBanner />
-      <div className="cols">
-        <div className="col">
-          <Viewfinder photo={photo} empty={videViseur}>
-            <span className="zone-label">Zone pondérée centrale (60 %)</span>
-            <SceneChips />
-          </Viewfinder>
-          <PriseDeVue />
-          <ShutterBar apres={() => undefined} />
-          <IntentionPanel />
-          <NetHint />
-        </div>
-        <div className="col" style={{ gap: 20 }}>
-          <LightPanel />
-          <div className="col" style={{ gap: 10 }}>
-            <span className="label">Film chargé</span>
-            <FilmPanel compact />
-          </div>
-          <button type="button" className="btn primary actions" disabled={!scene} onClick={() => aller('resultat')}>
-            <Icon name="target" size={20} sw={2} /> Calculer les réglages
+      {albums && !albums.length && (
+        <p className="vide">Un album regroupe les vues d’une pellicule. Créez le premier, choisissez votre film, puis photographiez la scène.</p>
+      )}
+      <div className="albums">
+        {albums?.map(({ p, nb }) => (
+          <button
+            key={p.id}
+            type="button"
+            className="album"
+            onClick={() => {
+              ouvrirAlbum(p);
+              aller('album');
+            }}
+          >
+            <Pastille film={films.find((f) => f.id === p.filmId)} iso={p.iso} />
+            <span className="meta">
+              <span className="nom">{nomAlbum(p)}</span>
+              <span className="lat">{p.filmNom}</span>
+            </span>
+            <span className="compte">{nb} / {p.poses}</span>
+            <span className="jauge" aria-hidden="true"><i style={{ width: `${Math.min(100, (nb / p.poses) * 100)}%` }} /></span>
           </button>
+        ))}
+      </div>
+      {!!albums?.length && (
+        <div className="ligne centre">
+          <span className="muted">Exporter tout :</span>
+          <button type="button" className="link" onClick={() => exporter('csv')}>CSV</button>
+          <button type="button" className="link" onClick={() => exporter('json')}>JSON</button>
         </div>
+      )}
+      <div className="pied">
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            setNomNeuf('');
+            aller('nom');
+          }}
+        >
+          <Icon name="plus" /> Nouvel album
+        </button>
       </div>
     </main>
   );
 }
 
-export function ResultatDeplie() {
+// ---------- 2. Nom ----------
+
+export function NomAlbum() {
+  const { nomNeuf, setNomNeuf, aller } = useApp();
+  const champ = useRef<HTMLInputElement>(null);
+  useEffect(() => champ.current?.focus(), []);
+  return (
+    <main className="screen etroit">
+      <header className="topbar">
+        <Retour label="Retour aux albums" />
+        <h1 className="h1">Nouvel album</h1>
+      </header>
+      <form
+        className="col"
+        onSubmit={(e) => {
+          e.preventDefault();
+          aller('film');
+        }}
+      >
+        <label htmlFor="nom-album" className="fort">Nom de l’album</label>
+        <input ref={champ} id="nom-album" className="field grand" autoComplete="off" maxLength={40} value={nomNeuf ?? ''} onChange={(e) => setNomNeuf(e.target.value)} placeholder="Ex. Week-end au lac" enterKeyHint="next" />
+        <p className="lead">Un album regroupe les vues d’une pellicule, 36 en général. Sans nom, il portera la date du jour.</p>
+        <button type="submit" className="btn primary">Choisir la pellicule</button>
+      </form>
+    </main>
+  );
+}
+
+// ---------- 3. Pellicule ----------
+
+export function ChoixFilm() {
+  const { nomNeuf, setNomNeuf, ouvrirAlbum, aller, ouvrirFeuille } = useApp();
+  const enCours = useRef(false);
+  const choisir = async (f: Film) => {
+    if (enCours.current) return;
+    enCours.current = true;
+    try {
+      const p = await creerAlbum(nomNeuf ?? '', f);
+      setNomNeuf(null);
+      ouvrirAlbum(p);
+      aller('photo');
+      if (f.plage) ouvrirFeuille('iso');
+    } catch (e) {
+      console.error(e);
+      toast('Album non créé : stockage indisponible');
+      enCours.current = false;
+    }
+  };
+  return (
+    <main className="screen">
+      <header className="topbar">
+        <Retour label="Retour au nom" />
+        <h1 className="h1">Pellicule 35 mm</h1>
+      </header>
+      <ListeFilms onChoisir={choisir} />
+    </main>
+  );
+}
+
+// ---------- Album : ses vues ----------
+
+export function Album() {
+  const { aller, feuille, ouvrirFeuille, retour } = useApp();
+  const { pellicule, nb } = usePellicule();
+  return (
+    <main className="screen">
+      <EnteteAlbum retour="Retour aux albums" />
+      <ListeVues />
+      {pellicule && (
+        <div className="ligne centre">
+          <button type="button" className="link" onClick={() => ouvrirFeuille('renommer')}>Renommer l’album</button>
+          <button
+            type="button"
+            className="link danger"
+            onClick={async () => {
+              if (await supprimerAlbum(pellicule, nb)) retour();
+            }}
+          >
+            Supprimer l’album
+          </button>
+        </div>
+      )}
+      <div className="pied">
+        <button type="button" className="btn primary" onClick={() => aller('photo')}>
+          <Icon name="camera" /> Nouvelle vue
+        </button>
+      </div>
+      {feuille === 'vue' && <Panneau titre="Vue"><FicheVue /></Panneau>}
+      {feuille === 'renommer' && pellicule && <Panneau titre="Renommer l’album"><Renommer p={pellicule} /></Panneau>}
+    </main>
+  );
+}
+
+function Renommer({ p }: { p: Pellicule }) {
+  const retour = useApp((s) => s.retour);
+  const [nom, setNom] = useState(nomAlbum(p));
+  return (
+    <form
+      className="col"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!nom.trim()) return;
+        await db.pellicules.update(p.id!, { nom: nom.trim() });
+        retour();
+      }}
+    >
+      <label className="label" htmlFor="renommer">Nom de l’album</label>
+      <input id="renommer" className="field grand" maxLength={40} required value={nom} onChange={(e) => setNom(e.target.value)} />
+      <button type="submit" className="btn primary">Enregistrer</button>
+    </form>
+  );
+}
+
+// ---------- 4. Prendre ou importer ----------
+
+export function Photo() {
+  const { aller, feuille } = useApp();
+  const { busy, traiter } = useImport();
+  const ok = () => aller('reglages');
+  return (
+    <main className="screen plein">
+      <EnteteAlbum retour="Retour aux vues de l’album" />
+      <div className="sources" aria-busy={busy}>
+        <FileButton capture className="source principale" label="Prendre une photo" onFile={(f) => !busy && traiter(f, ok)}>
+          <Icon name="camera" size={48} sw={1.4} />
+          <span>{busy ? 'Lecture de la photo…' : 'Prendre une photo'}</span>
+        </FileButton>
+        <FileButton className="source" label="Importer une photo" onFile={(f) => !busy && traiter(f, ok)}>
+          <Icon name="gallery" size={48} sw={1.4} />
+          <span>Importer une photo</span>
+        </FileButton>
+      </div>
+      {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
+    </main>
+  );
+}
+
+// ---------- 5. Conseils et réglages ----------
+
+export function Reglages() {
+  const wide = useWide();
   const r = useResultat();
   const scene = useScene();
-  const film = useFilm();
-  const { photo, texte, aller } = useApp();
-  // calque masqué par défaut : la photo reste telle quelle
-  const [zones, setZones] = useState(false);
-  if (!r || !scene) return <CaptureDeplie />;
+  const { photo, lumiere, filtreId, feuille, ouvrirFeuille, retour } = useApp();
+  const enCours = useRef(false);
+  const filtre = FILTRES.find((f) => f.id === filtreId);
+
+  const noter = async () => {
+    if (!r || enCours.current) return;
+    enCours.current = true;
+    try {
+      const v = await noterVue(r);
+      if (!v) return;
+      toast(`Vue ${v.numero} notée`, { label: 'Annuler', faire: v.annuler });
+      retour();
+    } catch (e) {
+      console.error(e);
+      toast('Vue non enregistrée : stockage indisponible');
+    } finally {
+      enCours.current = false;
+    }
+  };
+
   return (
-    <main className="wide">
-      <WideHeader filmNom={film.nom} />
-      <div className="cols">
-        <div className="col">
-          <Viewfinder photo={photo} zones={zones} empty={<span>Lumière choisie à la main</span>}>
-            {photo && zones && <span className="ochip top">Zones : hautes lumières / ombres</span>}
-          </Viewfinder>
-          {photo && (
-            <button type="button" className="chip" style={{ alignSelf: 'flex-start' }} aria-pressed={zones} onClick={() => setZones(!zones)}>
-              Afficher les zones claires et sombres
-            </button>
-          )}
-          {photo && zones && (
-            <div className="legend">
-              <span><i style={{ background: 'var(--accent)' }} />Hautes lumières {photo.hautesLumieres.toFixed(0)} %</span>
-              <span><i style={{ background: 'var(--slide)' }} />Ombres bouchées {photo.ombres.toFixed(0)} %</span>
-            </div>
-          )}
-          <div className="card">
-            <span className="label">Analyse de la scène</span>
-            <div className="stats">
-              <div className="col" style={{ gap: 2 }}>
-                <span className="big">{formatEV(scene.ev)}</span>
-                <span className="muted" style={{ fontSize: 12 }}>lumière (ISO 100)</span>
-              </div>
-              <div className="col" style={{ gap: 2 }}>
-                <span className="big">{photo ? `${photo.contrasteIL.toFixed(1).replace('.', ',')} IL` : '—'}</span>
-                <span className="muted" style={{ fontSize: 12 }}>écart ombres / lumières</span>
-              </div>
-              <div className="col" style={{ gap: 2 }}>
-                <span className="big" style={{ textTransform: 'capitalize' }}>{photo?.contraste ?? '—'}</span>
-                <span className="muted" style={{ fontSize: 12 }}>contraste</span>
-              </div>
-            </div>
-            {!scene.fiable && <span style={{ fontSize: 12, color: 'var(--warn-text)' }}>Mesure peu fiable (HDR, mode nuit) : bracketez.</span>}
+    <main className="screen reglages">
+      <EnteteAlbum retour="Retour à la photo" />
+      <div className="colonnes">
+        <div className="col principal">
+          <div className="scene">
+            {photo && (
+              <button type="button" className="voir" aria-label="Voir la photo en grand" onClick={() => ouvrirFeuille('image')}>
+                <Viewfinder photo={photo} />
+              </button>
+            )}
+            {scene && (
+              <button type="button" className="sur-photo" onClick={() => ouvrirFeuille('lumiere')}>
+                {lumiere === 'auto' ? 'Lumière' : LIBELLES_LUMIERE[lumiere].replace(' éclairé', '')} · {formatEV(scene.ev)}
+                {filtre && filtre.facteur > 1 ? ` · ${filtre.nom}` : ''}
+              </button>
+            )}
+            <button type="button" className="sur-photo ambre" onClick={retour}>Nouvelle photo</button>
           </div>
-        </div>
-        <div className="col">
-          {texte && (
-            <div className="col" style={{ gap: 6 }}>
-              <span className="label">Votre intention</span>
-              <p style={{ margin: 0, fontSize: 15 }}>« {texte} »</p>
+          {r ? (
+            <>
+              <PriseDeVue />
+              <ResultatSouhaite />
+              {!wide && <Astuce />}
+              <Reglage r={r} />
+              <button type="button" className="btn primary" onClick={noter}>Noter la vue</button>
+            </>
+          ) : (
+            <div className="col">
+              <h2 className="h2">Quelle lumière sur place ?</h2>
+              <p className="lead">Cette photo ne contient pas ses données de prise de vue (capture d’écran ou image reçue par messagerie).</p>
+              <ChoixLumiere />
             </div>
           )}
-          <Valeurs r={r} />
-          <Bagues r={r} />
-          <IsoPanel />
-          <Avertissements r={r} />
-          <Pourquoi r={r} ev={scene.ev} />
-          <Equivalences r={r} />
-          <Conseils r={r} />
-          <CarnetForm r={r} />
-          <div className="grid2 actions">
-            <button type="button" className="btn" onClick={() => aller('capture')}>Nouvelle mesure</button>
-            <button type="button" className="btn" onClick={() => aller('carnet')}>Ouvrir le carnet</button>
-          </div>
         </div>
+        {wide && (
+          <div className="col">
+            {r && (
+              <>
+                <h2 className="h2">Conseils</h2>
+                <Conseils r={r} />
+              </>
+            )}
+          </div>
+        )}
       </div>
+      {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
+      {feuille === 'conseils' && r && <Panneau titre="Conseils"><Conseils r={r} /></Panneau>}
+      {feuille === 'lumiere' && <Panneau titre="Lumière sur place"><ChoixLumiere apres={retour} /></Panneau>}
+      {feuille === 'image' && <Panneau titre="Photo"><PhotoEnGrand /></Panneau>}
     </main>
   );
 }

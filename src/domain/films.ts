@@ -80,22 +80,6 @@ export function developpement(film: Film, iso: number): Developpement {
   return { type: 'impossible' };
 }
 
-export interface Adequation {
-  niveau: 'ok' | 'limite' | 'non';
-  message: string;
-}
-
-/** Ce film convient-il à cette lumière ? (IL à ISO 100, à l'ISO conseillé du film) */
-export function adequation(film: Film, evScene: number, mainLevee: boolean, contraste?: string): Adequation {
-  const iso = film.plage ? film.plage.max : film.iso;
-  const ev = evScene + Math.log2(iso / 100) - film.biaisIL;
-  // 1/60 à main levée : AV 3 = f/2.8, AV 1,7 = f/1.8
-  if (mainLevee && ev - 1.7 < 5.5) return { niveau: 'non', message: 'Trop lent pour cette lumière à main levée : trépied' };
-  if (film.type === 'diapo' && contraste === 'fort') return { niveau: 'limite', message: 'Scène trop contrastée pour une diapo' };
-  if (mainLevee && ev - 3 < 5.5) return { niveau: 'limite', message: 'Juste : il faudra ouvrir à f/1.8' };
-  return { niveau: 'ok', message: 'Convient à cette lumière' };
-}
-
 /**
  * Durée corrigée (s) d'une pose longue mesurée tm (s), ou null si la correction est inconnue.
  * Exposant : Tc = Tm^p. Table : interpolation log-log entre points [Tm, Tc].

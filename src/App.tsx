@@ -1,25 +1,59 @@
 import { useEffect, useState } from 'react';
-import { useApp, type Etape } from './store';
-import { Toaster, useWide } from './components/ui';
-import { Capture, CaptureDeplie, Carnet, Film, Galerie, Intention, Resultat, ResultatDeplie } from './screens';
+import { useApp, type EtatHistorique } from './store';
+import { Toaster } from './components/ui';
+import { Album, Albums, ChoixFilm, NomAlbum, Photo, Reglages } from './screens';
+
+const SESSION = 'fg20-session';
+
+/** Au lancement on part des albums ; un simple rechargement garde l'écran en cours. */
+function demarrer() {
+  let reprise = false;
+  try {
+    reprise = sessionStorage.getItem(SESSION) === '1';
+    sessionStorage.setItem(SESSION, '1');
+  } catch {
+    /* stockage de session indisponible */
+  }
+  const { etape, feuille, pelliculeId, nomNeuf } = useApp.getState();
+  const orphelin = ((etape === 'album' || etape === 'photo' || etape === 'reglages') && !pelliculeId) || ((etape === 'nom' || etape === 'film') && nomNeuf === null);
+  if (!reprise || orphelin) useApp.setState({ etape: 'albums', feuille: '', nomNeuf: null });
+  else if (feuille) useApp.setState({ feuille: '' });
+}
 
 function useHydrate() {
-  const [ok, setOk] = useState(useApp.persist.hasHydrated());
+  const [ok, setOk] = useState(false);
   useEffect(() => {
-    const off = useApp.persist.onFinishHydration(() => setOk(true));
-    if (useApp.persist.hasHydrated()) setOk(true);
+    let fait = false;
+    const f = () => {
+      if (fait) return;
+      fait = true;
+      demarrer();
+      setOk(true);
+    };
+    const off = useApp.persist.onFinishHydration(f);
+    if (useApp.persist.hasHydrated()) f();
     return off;
   }, []);
   return ok;
 }
 
-/** Bouton retour Android : chaque étape est une entrée d'historique. */
 function useHistorique() {
   useEffect(() => {
-    history.replaceState({ etape: useApp.getState().etape }, '');
+    const { etape } = useApp.getState();
+    const prof = etape === 'albums' ? 0 : ((history.state as EtatHistorique | null)?.prof ?? 0);
+    history.replaceState({ etape, feuille: '', prof } satisfies EtatHistorique, '');
     const f = (e: PopStateEvent) => {
-      const etape = (e.state?.etape as Etape | undefined) ?? 'capture';
-      useApp.getState().aller(etape, false);
+      const s = e.state as EtatHistorique | null;
+      const { nomNeuf, pelliculeId } = useApp.getState();
+      if (!s?.etape || s.etape === 'albums') return useApp.setState({ etape: 'albums', feuille: '', nomNeuf: null });
+      if (nomNeuf === null && s.etape === 'nom') return history.back();
+      if (nomNeuf === null && s.etape === 'film') {
+        // album déjà créé : revenir en arrière montre ses vues, pas le choix du film
+        history.replaceState({ ...s, etape: 'album', feuille: '' }, '');
+        return useApp.setState({ etape: 'album', feuille: '' });
+      }
+      if (!pelliculeId && s.etape !== 'nom' && s.etape !== 'film') return history.back();
+      useApp.setState({ etape: s.etape, feuille: s.feuille ?? '' });
     };
     window.addEventListener('popstate', f);
     return () => window.removeEventListener('popstate', f);
@@ -28,33 +62,20 @@ function useHistorique() {
 
 function Ecran() {
   const etape = useApp((s) => s.etape);
-  const wide = useWide();
   useHistorique();
-  if (wide) {
-    switch (etape) {
-      case 'galerie':
-        return <Galerie />;
-      case 'carnet':
-        return <Carnet />;
-      case 'resultat':
-        return <ResultatDeplie />;
-      default:
-        return <CaptureDeplie />;
-    }
-  }
   switch (etape) {
-    case 'galerie':
-      return <Galerie />;
+    case 'nom':
+      return <NomAlbum />;
     case 'film':
-      return <Film />;
-    case 'intention':
-      return <Intention />;
-    case 'resultat':
-      return <Resultat />;
-    case 'carnet':
-      return <Carnet />;
+      return <ChoixFilm />;
+    case 'album':
+      return <Album />;
+    case 'photo':
+      return <Photo />;
+    case 'reglages':
+      return <Reglages />;
     default:
-      return <Capture />;
+      return <Albums />;
   }
 }
 

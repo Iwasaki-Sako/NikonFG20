@@ -1,17 +1,19 @@
-export type Lumiere = 'auto' | 'soleil' | 'nuages' | 'ombre';
+export type Lumiere = 'auto' | 'soleil' | 'nuages' | 'ombre' | 'interieur';
 
 /** IL à ISO 100 pour les scènes sans EXIF (ajustables). */
 export const PRESETS_IL: Record<Exclude<Lumiere, 'auto'>, number> = {
   soleil: 15,
   nuages: 12,
   ombre: 11,
+  interieur: 7,
 };
 
 export const LIBELLES_LUMIERE: Record<Lumiere, string> = {
-  auto: 'Auto',
-  soleil: 'Soleil',
+  auto: 'Lue dans la photo',
+  soleil: 'Plein soleil',
   nuages: 'Nuages',
   ombre: 'Ombre',
+  interieur: 'Intérieur éclairé',
 };
 
 export interface Filtre {

@@ -1,49 +1,59 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
-import { db } from './db';
+import { db, type Pellicule } from './db';
 import { calculer, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
-import { analyserTexte } from './domain/text';
 import type { PhotoAnalysee } from './lib/image';
 
-export type Etape = 'capture' | 'galerie' | 'film' | 'intention' | 'resultat' | 'carnet';
+export type Etape = 'albums' | 'nom' | 'film' | 'album' | 'photo' | 'reglages';
+export type Feuille = '' | 'iso' | 'conseils' | 'lumiere' | 'image' | 'vue' | 'renommer';
 
 interface Etat {
   etape: Etape;
+  feuille: Feuille;
+  /** nom saisi pour l'album en cours de création, null hors création */
+  nomNeuf: string | null;
   photo: PhotoAnalysee | null;
   lumiere: Lumiere;
+  /** film et ISO de l'album ouvert */
   filmId: string;
-  /** ISO réglé à la main sur la molette ASA ; null = celui de la pellicule */
   iso: number | null;
   filmsPerso: Film[];
-  texte: string;
   intentions: Intention[];
-  /** intentions cochées par l'analyse du texte */
-  auto: Intention[];
-  /** intentions décochées à la main alors que le texte les suggère */
-  decochees: Intention[];
   mainLevee: boolean;
   impose: Impose;
   filtreId: string;
+  /** album ouvert */
   pelliculeId: number | null;
-  gps: boolean;
+  vueId: number | null;
 
-  aller: (e: Etape, historique?: boolean) => void;
+  aller: (e: Etape) => void;
+  ouvrirFeuille: (f: Feuille) => void;
+  retour: () => void;
+  setNomNeuf: (n: string | null) => void;
   setPhoto: (p: PhotoAnalysee | null) => void;
   setLumiere: (l: Lumiere) => void;
-  setFilm: (id: string) => void;
-  setIso: (iso: number | null) => void;
+  setIso: (iso: number) => void;
   ajouterFilm: (f: Film) => void;
-  setTexte: (t: string) => void;
-  basculer: (i: Intention) => void;
+  choisirIntention: (i: Intention | null) => void;
   setMainLevee: (v: boolean) => void;
   imposer: (i: Impose) => void;
   setFiltre: (id: string) => void;
-  setPellicule: (id: number | null) => void;
-  setGps: (v: boolean) => void;
+  ouvrirAlbum: (p: Pellicule | null) => void;
+  setVue: (id: number) => void;
 }
+
+/** Entrée d'historique : le bouton retour d'Android suit les écrans et ferme les feuilles. */
+export interface EtatHistorique {
+  etape: Etape;
+  feuille: Feuille;
+  prof: number;
+}
+
+const PARENT: Record<Etape, Etape> = { albums: 'albums', nom: 'albums', film: 'nom', album: 'albums', photo: 'album', reglages: 'photo' };
+const profondeur = () => (history.state as EtatHistorique | null)?.prof ?? 0;
 
 const kvStorage: StateStorage = {
   getItem: async (name) => (await db.kv.get(name))?.value ?? null,
@@ -58,72 +68,67 @@ const kvStorage: StateStorage = {
 export const useApp = create<Etat>()(
   persist(
     (set, get) => ({
-      etape: 'capture',
+      etape: 'albums',
+      feuille: '',
+      nomNeuf: null,
       photo: null,
       lumiere: 'auto',
       filmId: FILM_DEFAUT_ID,
       iso: null,
       filmsPerso: [],
-      texte: '',
       intentions: [],
-      auto: [],
-      decochees: [],
       mainLevee: true,
       impose: null,
       filtreId: 'aucun',
       pelliculeId: null,
-      gps: false,
+      vueId: null,
 
-      aller: (etape, historique = true) => {
-        if (historique && etape !== get().etape) history.pushState({ etape }, '');
-        set({ etape });
+      aller: (etape) => {
+        history.pushState({ etape, feuille: '', prof: profondeur() + 1 } satisfies EtatHistorique, '');
+        set({ etape, feuille: '' });
         window.scrollTo(0, 0);
       },
-      setPhoto: (photo) =>
-        set({
-          photo,
-          impose: null,
-          // avec EXIF : « Auto » ; sans EXIF : la lumière reste à choisir (sélecteur obligatoire)
-          lumiere: photo && photo.ev100Exif !== null ? 'auto' : get().lumiere,
-        }),
+      ouvrirFeuille: (feuille) => {
+        history.pushState({ etape: get().etape, feuille, prof: profondeur() + 1 } satisfies EtatHistorique, '');
+        set({ feuille });
+      },
+      retour: () => {
+        if (profondeur() > 0) return history.back();
+        const etape = get().feuille ? get().etape : PARENT[get().etape];
+        history.replaceState({ etape, feuille: '', prof: 0 } satisfies EtatHistorique, '');
+        set({ etape, feuille: '' });
+      },
+      setNomNeuf: (nomNeuf) => set({ nomNeuf }),
+      // sans EXIF, « auto » ne donne aucune lumière : l'écran demande de la choisir
+      setPhoto: (photo) => set({ photo, impose: null, lumiere: 'auto' }),
       setLumiere: (lumiere) => set({ lumiere, impose: null }),
-      setFilm: (filmId) => set({ filmId, impose: null, iso: null }),
-      setIso: (iso) => set({ iso }),
-      ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f], filmId: f.id, iso: null, impose: null }),
-      setTexte: (texte) => {
-        const { intentions, auto, decochees } = get();
-        const nouv = analyserTexte(texte);
-        const manuelles = intentions.filter((i) => !auto.includes(i));
-        const res = new Set<Intention>(manuelles);
-        for (const i of nouv) if (!decochees.includes(i)) res.add(i);
-        set({ texte, auto: nouv, intentions: [...res], decochees: decochees.filter((d) => nouv.includes(d)), impose: null });
+      setIso: (iso) => {
+        set({ iso, impose: null });
+        const id = get().pelliculeId;
+        if (id) void db.pellicules.update(id, { iso });
       },
-      basculer: (i) => {
-        const { intentions, auto, decochees } = get();
-        if (intentions.includes(i)) {
-          set({
-            intentions: intentions.filter((x) => x !== i),
-            decochees: auto.includes(i) ? [...decochees, i] : decochees,
-            impose: null,
-          });
-        } else {
-          set({ intentions: [...intentions, i], decochees: decochees.filter((x) => x !== i), impose: null });
-        }
-      },
-      setMainLevee: (mainLevee) => set({ mainLevee }),
+      ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f] }),
+      choisirIntention: (i) => set({ intentions: i ? [i] : [], impose: null }),
+      setMainLevee: (mainLevee) => set({ mainLevee, impose: null }),
       imposer: (impose) => set({ impose }),
-      setFiltre: (filtreId) => set({ filtreId }),
-      setPellicule: (pelliculeId) => set({ pelliculeId }),
-      setGps: (gps) => set({ gps }),
+      setFiltre: (filtreId) => set({ filtreId, impose: null }),
+      ouvrirAlbum: (p) =>
+        set(p ? { pelliculeId: p.id!, filmId: p.filmId, iso: p.iso, impose: null } : { pelliculeId: null, photo: null }),
+      setVue: (vueId) => set({ vueId }),
     }),
     {
       name: 'parcours',
-      version: 1,
-      // v0 : « développement prévu » (push) → v1 : ISO manuel équivalent
+      version: 2,
+      // v0 : push → v1 : ISO manuel → v2 : albums, une seule intention, plus de texte libre
       migrate: (ancien) => {
-        const { push, ...reste } = ancien as Partial<Etat> & { push?: number };
-        const film = tousLesFilms(reste.filmsPerso ?? []).find((f) => f.id === reste.filmId);
-        return { ...reste, iso: push && film ? borneIso(Math.round(film.iso * Math.pow(2, push))) : null } as Etat;
+        const a = ancien as Partial<Etat>;
+        return {
+          filmsPerso: a.filmsPerso ?? [],
+          mainLevee: a.mainLevee ?? true,
+          filtreId: a.filtreId ?? 'aucun',
+          photo: a.photo ?? null,
+          etape: 'albums',
+        } as unknown as Etat;
       },
       storage: createJSONStorage(() => kvStorage),
       partialize: (s) => Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v !== 'function')) as Partial<Etat>,
@@ -184,7 +189,6 @@ export function useResultat(): Resultat | null {
     intentions: s.intentions,
     mainLevee: s.mainLevee,
     facteurFiltre: filtre.facteur,
-    paysageLointain: /paysage|lointain|montagne|horizon/i.test(s.texte),
     impose: s.impose,
     contraste: s.photo?.contraste,
   });
