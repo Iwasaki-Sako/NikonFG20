@@ -28,6 +28,7 @@ describe('gestes sur le boîtier', () => {
     expect(gesteCompensation(1, 50)).toEqual({ type: 'bague', iso: 25 });
     expect(gesteCompensation(-2, 1600).type).toBe('manuel');
     expect(gesteCompensation(-2, 800)).toEqual({ type: 'bague', iso: 3200 });
+    expect(texteGeste({ type: 'bague', iso: 200 }, 400, 'Ombres')).toMatch(/^Ombres\s: tournez la bague ISO sur 200/);
   });
 });
 
@@ -57,6 +58,12 @@ describe('mode A', () => {
     expect(c(2)[0]).toBeLessThan(8);
     expect(c(2)[1]).toBeGreaterThanOrEqual(6);
     expect(c(2, false)).toEqual([8, 5]);
+  });
+  it('pour chaque film : 0 sans geste, +1 par la bague, +2 par le bouton', () => {
+    for (const f of FILMS) {
+      expect(([0, 1, 2] as const).map((comp) => calc(f.id, 12, { comp }).geste.type), f.id).toEqual(['aucun', 'bague', 'bouton']);
+      expect(calc(f.id, 12).conseils.join(' '), f.id).not.toContain('déjà inclus');
+    }
   });
   it('« Ombres » et « Silhouette » se traduisent en geste', () => {
     expect(calc('hp5', 13, { i: 'ombres' }).geste).toEqual({ type: 'bague', iso: 200 });

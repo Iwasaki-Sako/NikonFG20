@@ -1,5 +1,6 @@
 import { texteGeste, type Compensation, type Mode } from '../domain/compensation';
 import { formatIL, formatVitesse, type Resultat } from '../domain/exposure';
+import { conseilFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso, useScene } from '../store';
@@ -78,7 +79,7 @@ export function Reglage({ r }: { r: Resultat }) {
       {r.geste.type !== 'aucun' && (
         <p className="geste">
           <Icon name="dial" size={20} />
-          {texteGeste(r.geste, iso)}
+          {texteGeste(r.geste, iso, silhouette ? 'Silhouette' : intentions[0] === 'ombres' ? 'Ombres' : undefined)}
         </p>
       )}
       <div className="synthese">
@@ -110,6 +111,7 @@ export function Conseils({ r }: { r: Resultat }) {
   const scene = useScene();
   const intentions = useApp((s) => s.intentions);
   const b = r.biais.total;
+  const duFilm = conseilFilm(film, r.mode);
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
   return (
     <div className="col conseils">
@@ -130,10 +132,10 @@ export function Conseils({ r }: { r: Resultat }) {
       </div>
       <div className="card">
         <h3>{film.nom}</h3>
-        <p>{film.conseil}</p>
+        <p>{duFilm}</p>
       </div>
       {r.conseils
-        .filter((x) => x !== film.conseil)
+        .filter((x) => x !== duFilm)
         .map((x) => (
           <div key={x} className="card">
             <p>{x}</p>

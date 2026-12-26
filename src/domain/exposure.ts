@@ -2,7 +2,7 @@
 import { ISO_MAX, TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
 import { OBJECTIF, tvMainLevee, type Ouverture } from './lens';
 import { gesteCompensation, type Compensation, type Geste, type Mode } from './compensation';
-import { correctionReciprocite, developpement, type Film } from './films';
+import { conseilFilm, correctionReciprocite, developpement, type Film } from './films';
 
 const EPS = 1e-6;
 const TIERS = 1 / 3;
@@ -389,8 +389,8 @@ export function calculer(e: Entree): Resultat {
   const { film, intentions, mainLevee } = e;
   const isoEff = isoEffectif(film.iso, e.push);
   const auto = e.mode === 'A';
-  const biais = calculerBiais(film, intentions, e.appliquerBiaisFilm ?? true, e.compensation ?? 0);
-  // en A, le boîtier se corrige par crans entiers : bague ISO ou bouton
+  // en A, le boîtier suit sa mesure : pas de biais de film, et des corrections par crans entiers (bague ISO ou bouton)
+  const biais = calculerBiais(film, intentions, !auto && (e.appliquerBiaisFilm ?? true), e.compensation ?? 0);
   if (auto) biais.total = Math.round(biais.total) || 0;
   const ev = evCible(e.evScene, isoEff, biais.total, e.facteurFiltre ?? 1);
   const strategie = strategiePrincipale(intentions);
@@ -571,7 +571,7 @@ export function calculer(e: Entree): Resultat {
           : 'Détail dans les ombres : +2/3 IL ajoutés, le négatif rattrapera les hautes lumières.',
     );
   }
-  conseils.push(film.conseil);
+  conseils.push(conseilFilm(film, auto ? 'A' : 'M'));
 
   return {
     isoEff,

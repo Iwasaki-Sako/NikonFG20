@@ -29,6 +29,8 @@ export interface Film {
   /** rendu en quelques mots */
   caractere?: string;
   conseil: string;
+  /** à la place du conseil en mode A, où le biais du film n'est pas ajouté */
+  conseilA?: string;
   personnalise?: boolean;
 }
 
@@ -105,3 +107,5 @@ export function correctionReciprocite(film: Film, tm: number): number | null {
   const pente = (Math.log(y1) - Math.log(y0)) / (Math.log(x1) - Math.log(x0));
   return Math.exp(Math.log(y1) + pente * (lx - Math.log(x1)));
 }
+
+export const conseilFilm = (film: Film, mode: 'A' | 'M') => (mode === 'A' && film.conseilA) || film.conseil;

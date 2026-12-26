@@ -113,7 +113,8 @@
     "reciprocite": null,
     "pushMax": 2,
     "toleranceSousExpo": 1,
-    "conseil": "Aime la lumière : +2/3 IL déjà inclus dans le calcul pour des peaux douces, inutile d’en rajouter."
+    "conseil": "Aime la lumière : +2/3 IL déjà inclus dans le calcul pour des peaux douces, inutile d’en rajouter.",
+    "conseilA": "Aime la lumière : une compensation de +1 IL lui va bien, surtout pour des peaux douces."
   },
   {
     "id": "gold200",

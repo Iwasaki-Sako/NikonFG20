@@ -28,7 +28,13 @@ export function gesteCompensation(il: number, iso: number): Geste {
   return { type: il > 2 ? 'bagueEtBouton' : 'bague', iso: cranProche(cible) };
 }
 
-export function texteGeste(g: Geste, iso: number): string {
+/** `cause` : résultat souhaité qui impose la correction, quand elle n'a pas été choisie dans « Compensation ». */
+export function texteGeste(g: Geste, iso: number, cause?: string): string {
+  const t = texte(g, iso);
+  return t && cause ? `${cause} : ${t[0].toLowerCase()}${t.slice(1)}` : t;
+}
+
+function texte(g: Geste, iso: number): string {
   switch (g.type) {
     case 'aucun':
       return '';
