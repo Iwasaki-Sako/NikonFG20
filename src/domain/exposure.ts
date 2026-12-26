@@ -1,6 +1,7 @@
 // Moteur d'exposition — fonctions pures, sans DOM.
 import { ISO_MAX, TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
 import { OBJECTIF, tvMainLevee, type Ouverture } from './lens';
+import { gesteCompensation, type Compensation, type Geste, type Mode } from './compensation';
 import { correctionReciprocite, developpement, type Film } from './films';
 
 const EPS = 1e-6;
@@ -93,16 +94,19 @@ export interface Biais {
   film: number;
   ombres: number;
   silhouette: number;
+  /** choisie à l'écran (contre-jour, neige) ; sans effet sur une silhouette */
+  compensation: number;
 }
 
-export function calculerBiais(film: Film, intentions: Intention[], appliquerBiaisFilm = true): Biais {
+export function calculerBiais(film: Film, intentions: Intention[], appliquerBiaisFilm = true, compensation = 0): Biais {
   const b = {
     film: appliquerBiaisFilm ? film.biaisIL : 0,
     // une diapo surexposée perd ses hautes lumières : on ouvre moins
     ombres: intentions.includes('ombres') ? (film.type === 'diapo' ? 1 / 3 : 2 / 3) : 0,
     silhouette: intentions.includes('silhouette') ? -2 : 0,
+    compensation: intentions.includes('silhouette') ? 0 : compensation,
   };
-  return { ...b, total: b.film + b.ombres + b.silhouette };
+  return { ...b, total: b.film + b.ombres + b.silhouette + b.compensation };
 }
 
 /** EV_cible = EV_scene + log2(ISO_eff/100) − biais − log2(filtre). */
@@ -303,6 +307,9 @@ export interface Entree {
   paysageLointain?: boolean;
   impose?: Impose;
   contraste?: 'faible' | 'moyen' | 'fort';
+  /** A : on règle l'ouverture, le boîtier choisit la vitesse sans crans. M par défaut. */
+  mode?: Mode;
+  compensation?: Compensation;
 }
 
 export type NiveauAvert = 'info' | 'warn';
@@ -326,6 +333,10 @@ export interface Resultat {
   /** couple effectivement affiché (imposé ou recommandé) */
   couple: Couple;
   impose: Impose;
+  mode: Mode;
+  /** correction faite sur le boîtier en mode A ; en manuel, celle choisie à l'écran, déjà comprise dans le couple */
+  compensation: number;
+  geste: Geste;
   equivalences: Couple[];
   horsPlage: HorsPlage[];
   avertissements: Avertissement[];
@@ -377,10 +388,19 @@ function pisteIso(film: Film, isoEff: number): string | null {
 export function calculer(e: Entree): Resultat {
   const { film, intentions, mainLevee } = e;
   const isoEff = isoEffectif(film.iso, e.push);
-  const biais = calculerBiais(film, intentions, e.appliquerBiaisFilm ?? true);
+  const auto = e.mode === 'A';
+  const biais = calculerBiais(film, intentions, e.appliquerBiaisFilm ?? true, e.compensation ?? 0);
+  // en A, le boîtier se corrige par crans entiers : bague ISO ou bouton
+  if (auto) biais.total = Math.round(biais.total) || 0;
   const ev = evCible(e.evScene, isoEff, biais.total, e.facteurFiltre ?? 1);
   const strategie = strategiePrincipale(intentions);
-  const choix = choisir(strategie, ev, film, mainLevee, e.paysageLointain ?? false);
+  let choix = choisir(strategie, ev, film, mainLevee, e.paysageLointain ?? false);
+  if (auto && biais.compensation && (strategie === 'aucune' || strategie === 'toutNet')) {
+    // comme sur le boîtier : compenser change la vitesse, pas l'ouverture, tant que la main levée le permet
+    const avant = choisir(strategie, ev + biais.compensation, film, mainLevee, e.paysageLointain ?? false);
+    const k = couplePourOuverture(avant.ouverture, ev, film);
+    if (k.etat === 'ok' && (!mainLevee || k.tv >= tvMainLevee(OBJECTIF.focale))) choix = avant;
+  }
   const recommande = couplePourOuverture(choix.ouverture, ev, film);
   const impose = e.impose ?? null;
 
@@ -392,6 +412,9 @@ export function calculer(e: Entree): Resultat {
     ecartOuverture = k.ecartOuvertureIL;
     couple = k;
   }
+
+  // vitesse continue en A : pas d'écart dû aux crans
+  if (auto && couple.etat === 'ok') couple = { ...couple, ecartIL: 0 };
 
   const eq = equivalences(ev, film);
   const horsPlage: HorsPlage[] = ouverturesTriees()
@@ -434,7 +457,7 @@ export function calculer(e: Entree): Resultat {
   // Tri-X : la fiche Kodak demande déjà ×2 à 1 s
   const r = film.reciprocite;
   if (couple.etat === 'ok' && couple.tv === 0 && r && 'table' in r && r.table[0][0] === 1 && r.table[0][1] > 1) {
-    av.push({ code: 'uneSeconde', niveau: 'warn', message: 'À 1 s, ce film demande déjà le double : posez 2 s en mode B, ou ouvrez d’un cran.' });
+    av.push({ code: 'uneSeconde', niveau: 'warn', message: `À 1 s, ce film demande déjà le double : ${auto ? 'passez en manuel et ' : ''}posez 2 s en mode B, ou ouvrez d’un cran.` });
   }
   if (film.type === 'diapo' && e.contraste === 'fort') {
     av.push({
@@ -504,9 +527,17 @@ export function calculer(e: Entree): Resultat {
   const conseils: string[] = [];
   if (e.contraste === 'fort' || intentions.includes('silhouette') || intentions.includes('ciel')) {
     conseils.push(
-      'Mesure pondérée centrale : le FG-20 se fait piéger par les ciels lumineux, l’eau et le contre-jour. Visez le sujet dans le cercle central, mémorisez, puis recadrez.',
+      auto
+        ? 'Mesure pondérée centrale : le FG-20 se fait piéger par les ciels lumineux, l’eau et le contre-jour. En mode A il remesure dès que vous recadrez : compensez, ou passez en manuel.'
+        : 'Mesure pondérée centrale : le FG-20 se fait piéger par les ciels lumineux, l’eau et le contre-jour. Visez le sujet dans le cercle central, mémorisez, puis recadrez.',
     );
   }
+  if (auto) {
+    conseils.push('Mode A : réglez l’ouverture, le FG-20 choisit la vitesse, de 1 s à 1/1000. La position voisine du A ajoute un signal sonore si la lumière sort de la plage ou si la vitesse descend vers 1/30.');
+  }
+  conseils.push(
+    `Compensation : le FG-20 assombrit la neige, le sable clair et les sujets à contre-jour. Ajoutez +1 IL (bague ISO sur la moitié de sa valeur) ou +2 IL (bouton maintenu).${film.type === 'diapo' ? ' En diapo, ne dépassez pas +1 IL.' : ''}`,
+  );
   if (film.type === 'nb') {
     conseils.push(
       intentions.includes('ciel')
@@ -550,6 +581,9 @@ export function calculer(e: Entree): Resultat {
     recommande,
     couple,
     impose,
+    mode: auto ? 'A' : 'M',
+    compensation: auto ? biais.total : biais.compensation,
+    geste: auto ? gesteCompensation(biais.total, isoEff) : { type: 'aucun' },
     equivalences: eq,
     horsPlage,
     avertissements: av,

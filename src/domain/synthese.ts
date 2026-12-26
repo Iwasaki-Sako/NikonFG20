@@ -1,4 +1,5 @@
 // Une seule phrase et, si possible, un seul bouton sous les réglages.
+import { compensationSujet, type Compensation } from './compensation';
 import { couplePourOuverture, formatDuree, formatIL, isoSuperieur, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { OBJECTIF, tvMainLevee } from './lens';
@@ -7,6 +8,8 @@ export type ActionReglage =
   | { type: 'ouverture'; n: number; label: string }
   | { type: 'iso'; iso: number; label: string }
   | { type: 'trepied'; label: string }
+  | { type: 'compensation'; il: Compensation; label: string }
+  | { type: 'manuel'; label: string }
   | { type: 'conseille'; label: string };
 
 export interface Synthese {
@@ -54,6 +57,8 @@ export interface Contexte {
   nbVues: number;
   fiable: boolean;
   intention?: Intention;
+  /** sous-exposition prévue du sujet au centre, lue dans la photo */
+  sujetIL?: number;
 }
 
 export function synthese(r: Resultat, c: Contexte): Synthese {
@@ -89,8 +94,10 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
     }
     return { grave: true, texte: 'Risque de bougé à main levée.', action: { type: 'trepied', label: 'Trépied' } };
   }
+  const auto = r.mode === 'A';
   if (couple.etat === 'poseB' && couple.pose) {
     const { mesuree, corrigee } = couple.pose;
+    if (auto) return { grave: true, texte: `Trop sombre pour le mode A : il faut une pose B de ${formatDuree(corrigee ?? mesuree)}.`, action: { type: 'manuel', label: 'Manuel' } };
     const texte = code('poseMax')
       ? `Pose trop longue pour ce film (${c.film.poseMax} s au maximum) : ouvrez davantage.`
       : corrigee === null
@@ -98,12 +105,21 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
         : `Pose B de ${formatDuree(corrigee)}, avec un déclencheur souple.`;
     return { grave: true, texte, action: conseille };
   }
+  if (code('uneSeconde') && auto) return { grave: true, texte: 'À 1 s, ce film demande le double : posez 2 s en B.', action: { type: 'manuel', label: 'Manuel' } };
   if (code('uneSeconde')) return { grave: true, texte: 'À 1 s, ce film demande le double : posez 2 s en mode B.', action: conseille };
   if (code('ouvertureLimite')) return { grave: true, texte: 'Exposition hors de portée de l’objectif.', action: conseille };
   if (code('fileTropClair')) return { grave: true, texte: 'Trop de lumière pour un filé : un filtre ND est nécessaire.', action: conseille };
   if (code('figer')) return { grave: true, texte: 'Trop peu de lumière pour figer un mouvement rapide.', action: conseille };
   if (code('diapoContraste')) return { grave: true, texte: 'Scène très contrastée pour une diapo : doublez la vue à ±1/2 IL.', action: conseille };
   if (!c.fiable) return { grave: true, texte: 'Mesure peu fiable (HDR, mode nuit) : vérifiez avec le FG-20.', action: conseille };
+  const aCompenser = compensationSujet(c.sujetIL, c.film.type === 'diapo') - (c.intention === 'ombres' ? 1 : 0);
+  if (aCompenser > 0 && !r.biais.compensation && c.intention !== 'silhouette') {
+    return {
+      grave: false,
+      texte: 'Sujet plus sombre que le fond : il manquerait de lumière.',
+      action: { type: 'compensation', il: aCompenser as Compensation, label: `Compenser +${aCompenser}` },
+    };
+  }
   const reste = code('ecart') ? ` Écart de ${formatIL(couple.ecartIL)} IL, dû aux crans du boîtier.` : '';
   if (r.impose) return { grave: false, texte: `Même exposition, réglée à la main.${reste}`, action: conseille };
   const base =

@@ -16,6 +16,8 @@ export interface PhotoAnalysee {
   ev100Exif: number | null;
   fiable: boolean;
   correctionIL: number;
+  /** absent sur les photos analysées avant la compensation */
+  sujetIL?: number;
   contrasteIL: number;
   contraste: NiveauContraste;
   /** part de pixels brûlés / bouchés en % */
@@ -116,6 +118,7 @@ export async function analyserFichier(file: File): Promise<PhotoAnalysee> {
     ev100Exif: m ? m.ev100 : null,
     fiable: m ? m.fiable : true,
     correctionIL: an.correctionIL,
+    sujetIL: an.sujetIL,
     contrasteIL: an.contrasteIL,
     contraste: an.contraste,
     hautesLumieres: (100 * nh) / z.length,

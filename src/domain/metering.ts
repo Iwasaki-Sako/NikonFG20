@@ -27,6 +27,8 @@ export interface Analyse {
   contraste: NiveauContraste;
   lc: number;
   lg: number;
+  /** log2(mesure/centre) : sous-exposition du sujet au centre si l'on suit la mesure */
+  sujetIL: number;
 }
 
 export function dansCercle(x: number, y: number, w: number, h: number): boolean {
@@ -62,7 +64,7 @@ export function analyserLuminance(lum: Float32Array, w: number, h: number): Anal
   const p5 = Math.max(plancher, percentile(trie, 0.05));
   const p95 = Math.max(plancher, percentile(trie, 0.95));
   const contrasteIL = Math.log2(p95 / p5);
-  return { correctionIL: Math.log2(lc / lg), contrasteIL, contraste: niveauContraste(contrasteIL), lc, lg };
+  return { correctionIL: Math.log2(lc / lg), contrasteIL, contraste: niveauContraste(contrasteIL), lc, lg, sujetIL: Math.log2(lc / Math.max(plancher, mIn)) };
 }
 
 /**

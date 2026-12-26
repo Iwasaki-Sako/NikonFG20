@@ -11,6 +11,11 @@ export function borneIso(iso: number): number {
   return Math.min(ISO_MAX, Math.max(ISO_MIN, iso));
 }
 
+/** Repère de la bague le plus proche. */
+export function cranProche(iso: number): number {
+  return ECHELLE.reduce((m, v) => (Math.abs(Math.log2(v / iso)) < Math.abs(Math.log2(m / iso)) ? v : m));
+}
+
 /** Valeurs proposées : l'échelle, plus la sensibilité du film si elle n'y figure pas. */
 export function isosPour(film: Film): number[] {
   return [...new Set([...ECHELLE, borneIso(film.iso)])].sort((a, b) => a - b);

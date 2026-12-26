@@ -170,7 +170,7 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .viewfinder img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .viewfinder .zones { position: absolute; inset: 0; image-rendering: pixelated; opacity: .55; }
 .metering { position: absolute; left: 50%; top: 50%; width: 50cqmin; height: 50cqmin; transform: translate(-50%, -50%); border: 1.5px dashed var(--accent-hover); border-radius: 50%; pointer-events: none; }
-.scene { position: relative; --vf-h: clamp(190px, 100dvh - 640px, 46dvh); min-height: 60px; background: var(--bg-deep); border-radius: 16px; overflow: hidden; }
+.scene { position: relative; --vf-h: clamp(150px, 100dvh - 702px, 46dvh); min-height: 60px; background: var(--bg-deep); border-radius: 16px; overflow: hidden; }
 .voir { display: block; width: 100%; padding: 0; border: 0; background: none; }
 .sur-photo { position: absolute; bottom: 10px; left: 10px; min-height: 44px; border: 0; border-radius: var(--radius-pill); padding: 0 14px; background: rgba(14, 14, 14, .88); font-weight: 500; font-size: 13px; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -196,6 +196,12 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .tuiles > div > div { display: flex; gap: 6px; }
 .tuiles button { flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: #3a3020; color: var(--accent-hover); font-size: 20px; font-weight: 600; }
 .tuiles button:disabled { opacity: .35; }
+.tuiles p { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.reglage header { gap: 8px; }
+.reglage header .seg { flex: 1; max-width: 190px; }
+.compensation { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 500; }
+.compensation .seg { flex: 1; max-width: 220px; }
+.geste { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--accent-surface); color: var(--accent-hover); font-size: 13px; font-weight: 500; line-height: 1.4; }
 .synthese { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .synthese p { flex: 1; margin: 0; font-size: 13px; line-height: 1.4; color: var(--text-2); }
 .synthese p.grave { color: var(--warn-text); }
@@ -208,7 +214,7 @@ textarea.field { resize: vertical; line-height: 1.45; }
 @media (min-width: 600px) {
   .colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
   .principal { justify-content: flex-start; gap: 14px; }
-  .scene { --vf-h: clamp(220px, 100dvh - 640px, 46dvh); }
+  .scene { --vf-h: clamp(200px, 100dvh - 702px, 46dvh); }
 }
 /* Viewport Segments API : la pliure passe entre les deux colonnes */
 @media (min-width: 600px) and (horizontal-viewport-segments: 2) {

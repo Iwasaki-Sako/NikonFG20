@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie';
 import { useEffect, useState } from 'react';
 import { db, type Pellicule, type Vue } from '../db';
-import { formatVitesse, LIBELLES_INTENTION, type Resultat } from '../domain/exposure';
+import { formatIL, formatVitesse, LIBELLES_INTENTION, type Resultat } from '../domain/exposure';
 import type { Film } from '../domain/films';
 import { borneIso } from '../domain/iso';
 import { FILTRES } from '../domain/presets';
@@ -69,6 +69,8 @@ export async function noterVue(r: Resultat): Promise<{ numero: number; annuler: 
       isoEff: r.isoEff,
       ouverture: r.couple.ouverture.label,
       vitesse: formatVitesse(r.couple),
+      mode: r.mode,
+      compensation: r.compensation,
       evScene: scene ? Math.round(scene.ev * 10) / 10 : NaN,
       intentions: intentions.map((i) => LIBELLES_INTENTION[i]),
       texte: '',
@@ -157,7 +159,7 @@ function FormulaireVue({ vue, fermer }: { vue: Vue; fermer: () => void }) {
 
 // ---------- Export ----------
 
-const COLONNES: (keyof Vue)[] = ['pelliculeId', 'numero', 'date', 'filmNom', 'isoEff', 'ouverture', 'vitesse', 'evScene', 'filtre', 'intentions', 'texte', 'note', 'lieu', 'lat', 'lon'];
+const COLONNES: (keyof Vue)[] = ['pelliculeId', 'numero', 'date', 'filmNom', 'isoEff', 'ouverture', 'vitesse', 'mode', 'compensation', 'evScene', 'filtre', 'intentions', 'texte', 'note', 'lieu', 'lat', 'lon'];
 
 const jour = () => new Date().toISOString().slice(0, 10);
 
@@ -208,6 +210,8 @@ function Details({ v, complet }: { v: Vue; complet?: boolean }) {
   const infos = [
     complet && `ISO ${v.isoEff}`,
     new Date(v.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }),
+    v.mode === 'A' && 'Mode A',
+    v.compensation && `${formatIL(v.compensation)} IL`,
     ...v.intentions,
     v.filtre !== 'Aucun' && v.filtre,
   ].filter(Boolean);

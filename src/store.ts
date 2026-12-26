@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { db, type Pellicule } from './db';
+import type { Compensation, Mode } from './domain/compensation';
 import { calculer, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
@@ -25,6 +26,9 @@ interface Etat {
   intentions: Intention[];
   mainLevee: boolean;
   impose: Impose;
+  mode: Mode;
+  /** remise à zéro à chaque nouvelle photo */
+  compensation: Compensation;
   filtreId: string;
   /** album ouvert */
   pelliculeId: number | null;
@@ -43,6 +47,8 @@ interface Etat {
   choisirIntention: (i: Intention | null) => void;
   setMainLevee: (v: boolean) => void;
   imposer: (i: Impose) => void;
+  setMode: (m: Mode) => void;
+  setCompensation: (c: Compensation) => void;
   setFiltre: (id: string) => void;
   ouvrirAlbum: (p: Pellicule | null) => void;
   setVue: (id: number) => void;
@@ -84,6 +90,8 @@ export const useApp = create<Etat>()(
       intentions: [],
       mainLevee: true,
       impose: null,
+      mode: 'M',
+      compensation: 0,
       filtreId: 'aucun',
       pelliculeId: null,
       vueId: null,
@@ -111,7 +119,7 @@ export const useApp = create<Etat>()(
       },
       setNomNeuf: (nomNeuf) => set({ nomNeuf }),
       // sans EXIF, « auto » ne donne aucune lumière : l'écran demande de la choisir
-      setPhoto: (photo) => set({ photo, impose: null, lumiere: 'auto' }),
+      setPhoto: (photo) => set({ photo, impose: null, compensation: 0, lumiere: 'auto' }),
       setLumiere: (lumiere) => set({ lumiere, impose: null }),
       setIso: (iso) => {
         set({ iso, impose: null });
@@ -119,9 +127,11 @@ export const useApp = create<Etat>()(
         if (id) void db.pellicules.update(id, { iso });
       },
       ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f] }),
-      choisirIntention: (i) => set({ intentions: i ? [i] : [], impose: null }),
+      choisirIntention: (i) => set({ intentions: i ? [i] : [], impose: null, ...(i === 'silhouette' && { compensation: 0 as const }) }),
       setMainLevee: (mainLevee) => set({ mainLevee, impose: null }),
       imposer: (impose) => set({ impose }),
+      setMode: (mode) => set({ mode }),
+      setCompensation: (compensation) => set({ compensation }),
       setFiltre: (filtreId) => set({ filtreId, impose: null }),
       ouvrirAlbum: (p) =>
         set(p ? { pelliculeId: p.id!, filmId: p.filmId, iso: p.iso, impose: null } : { pelliculeId: null, photo: null }),
@@ -207,6 +217,8 @@ export function useResultat(): Resultat | null {
     facteurFiltre: filtre.facteur,
     impose: s.impose,
     contraste: s.photo?.contraste,
+    mode: s.mode,
+    compensation: s.compensation,
   });
 }
 

@@ -1,9 +1,10 @@
+import { texteGeste, type Compensation, type Mode } from '../domain/compensation';
 import { formatIL, formatVitesse, type Resultat } from '../domain/exposure';
 import { OBJECTIF } from '../domain/lens';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso, useScene } from '../store';
 import { usePellicule } from './carnet';
-import { Icon, Warn } from './ui';
+import { Icon, Seg, Warn } from './ui';
 
 const OUVERTURES = [...OBJECTIF.ouvertures].sort((a, b) => a.av - b.av);
 
@@ -12,22 +13,35 @@ export function Reglage({ r }: { r: Resultat }) {
   const iso = useIso();
   const scene = useScene();
   const { nb } = usePellicule();
-  const { mainLevee, intentions, imposer, setIso, setMainLevee, ouvrirFeuille } = useApp();
+  const { photo, mainLevee, intentions, mode, compensation, imposer, setIso, setMainLevee, setMode, setCompensation, ouvrirFeuille } = useApp();
+  const auto = mode === 'A';
+  const silhouette = intentions[0] === 'silhouette';
   const c = r.couple;
   const i = OUVERTURES.findIndex((o) => o.n === c.ouverture.n);
   const aller = (k: number) => imposer({ type: 'ouverture', n: OUVERTURES[k].n });
-  const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0] });
+  const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0], sujetIL: photo?.sujetIL });
   const agir = (a: ActionReglage) => {
     if (a.type === 'ouverture') imposer({ type: 'ouverture', n: a.n });
     else if (a.type === 'iso') setIso(a.iso);
     else if (a.type === 'trepied') setMainLevee(false);
+    else if (a.type === 'compensation') setCompensation(a.il);
+    else if (a.type === 'manuel') setMode('M');
     else imposer(null);
   };
   const vitesse = c.etat === 'tropRapide' ? `1/${1000 * Math.pow(2, c.tv - 10)}` : formatVitesse(c);
   return (
     <section className="reglage" aria-label="Réglages du FG-20">
       <header>
-        <h2>Réglez le FG-20</h2>
+        <h2>Réglages</h2>
+        <Seg<Mode>
+          label="Mode du FG-20"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { v: 'A', label: 'Mode A' },
+            { v: 'M', label: 'Manuel' },
+          ]}
+        />
         <button type="button" className="pilule mono" onClick={() => ouvrirFeuille('iso')}>ISO {iso}</button>
       </header>
       <div className={s.grave ? 'tuiles grave' : 'tuiles'}>
@@ -41,13 +55,32 @@ export function Reglage({ r }: { r: Resultat }) {
         </div>
         <div>
           <span>Vitesse</span>
-          <output aria-label="Vitesse">{vitesse}</output>
-          <div>
-            <button type="button" aria-label="Vitesse plus lente" disabled={i >= OUVERTURES.length - 1} onClick={() => aller(i + 1)}>−</button>
-            <button type="button" aria-label="Vitesse plus rapide" disabled={i <= 0} onClick={() => aller(i - 1)}>+</button>
-          </div>
+          <output aria-label="Vitesse">{auto && c.etat === 'ok' ? `≈${vitesse}` : vitesse}</output>
+          {auto ? (
+            <p>Choisie par le FG-20</p>
+          ) : (
+            <div>
+              <button type="button" aria-label="Vitesse plus lente" disabled={i >= OUVERTURES.length - 1} onClick={() => aller(i + 1)}>−</button>
+              <button type="button" aria-label="Vitesse plus rapide" disabled={i <= 0} onClick={() => aller(i - 1)}>+</button>
+            </div>
+          )}
         </div>
       </div>
+      <div className="compensation">
+        <span>Compensation</span>
+        <Seg<Compensation>
+          label="Compensation d’exposition"
+          value={compensation}
+          onChange={setCompensation}
+          options={([0, 1, 2] as const).map((v) => ({ v, label: v ? `+${v} IL` : '0', disabled: silhouette }))}
+        />
+      </div>
+      {r.geste.type !== 'aucun' && (
+        <p className="geste">
+          <Icon name="dial" size={20} />
+          {texteGeste(r.geste, iso)}
+        </p>
+      )}
       <div className="synthese">
         <p role="status" className={s.grave ? 'grave' : undefined}>{s.texte}</p>
         {s.action && (

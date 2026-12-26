@@ -10,16 +10,22 @@ async function sansDebord(page: Page) {
 }
 
 /** JPEG 4:3 uni ; avec EXIF 1/100 s, f/4, ISO 100 (IL 10,6) si demandé. */
-async function jpeg(page: Page, exif = false, w = 1200) {
-  const b64 = await page.evaluate((w) => {
+async function jpeg(page: Page, exif = false, w = 1200, contreJour = false) {
+  const b64 = await page.evaluate(([w, contreJour]) => {
     const c = document.createElement('canvas');
-    c.width = w;
-    c.height = (w * 3) / 4;
+    c.width = w as number;
+    c.height = (c.width * 3) / 4;
     const x = c.getContext('2d')!;
     x.fillStyle = '#777';
     x.fillRect(0, 0, c.width, c.height);
+    if (contreJour) {
+      x.fillStyle = '#444';
+      x.beginPath();
+      x.arc(c.width / 2, c.height / 2, c.height / 4, 0, 7);
+      x.fill();
+    }
     return c.toDataURL('image/jpeg', 0.95).split(',')[1];
-  }, w);
+  }, [w, contreJour] as const);
   const brut = Buffer.from(b64, 'base64');
   if (!exif) return brut;
   const t = Buffer.alloc(84);
@@ -284,6 +290,54 @@ test('sauvegarder puis restaurer : tout revient, sans doublon', async ({ page })
   await page.goBack();
   await restaurer(Buffer.from('{"a":1}'));
   await expect(page.getByText('n’est pas une sauvegarde')).toBeVisible();
+});
+
+test('mode A et compensation : bague ISO, bouton, contre-jour, vue notée', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Auto', /HP5/);
+  await importer(page, await jpeg(page, true));
+  const n = page.viewportSize()!.width;
+  const geste = page.locator('.geste');
+  await expect(geste).toHaveCount(0);
+  await bouton(page, 'Mode A', true).click();
+  await expect(sortie(page, 'Vitesse')).toHaveText(/^≈1\//);
+  await expect(bouton(page, 'Vitesse plus lente')).toHaveCount(0);
+  await expect(page.getByText('Choisie par le FG-20')).toBeVisible();
+  await expect(geste).toHaveCount(0);
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/modeA-${n}.png` });
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/8');
+  await expect(sortie(page, 'Vitesse')).toHaveText('≈1/125');
+  await bouton(page, '+1 IL', true).click();
+  await expect(geste).toContainText('bague ISO sur 200 pour cette vue, puis revenez à 400');
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/8');
+  await expect(sortie(page, 'Vitesse')).toHaveText('≈1/60');
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/modeA1-${n}.png`, fullPage: true });
+  await bouton(page, '+2 IL', true).click();
+  await expect(geste).toContainText('Maintenez le bouton de compensation');
+  await bouton(page, 'Noter la vue').click();
+  await expect(page.getByText('Vue 1 notée')).toBeVisible();
+  // silhouette : −2 IL par la bague, choix de compensation suspendu
+  await bouton(page, 'Silhouette').click();
+  await expect(geste).toContainText('bague ISO sur 1600');
+  await expect(bouton(page, '+1 IL', true)).toBeDisabled();
+  await bouton(page, 'Équilibré').click();
+  // nouvelle photo à contre-jour : le mode reste, la compensation repart de 0 et est proposée
+  await bouton(page, 'Nouvelle photo').click();
+  await importer(page, await jpeg(page, true, 1200, true));
+  await expect(bouton(page, 'Mode A', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(geste).toHaveCount(0);
+  await expect(page.locator('.synthese')).toContainText('Sujet plus sombre que le fond');
+  await page.screenshot({ path: `test-results/contrejour-${n}.png` });
+  await bouton(page, 'Compenser +1').click();
+  await expect(geste).toContainText('bague ISO sur 200');
+  // en manuel, la correction est déjà dans les réglages
+  await bouton(page, 'Manuel', true).click();
+  await expect(geste).toHaveCount(0);
+  await expect(bouton(page, 'Vitesse plus lente')).toBeVisible();
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await expect(page.locator('.entry')).toContainText('Mode A · +2 IL');
 });
 
 test('un album se supprime depuis l’accueil, avec confirmation', async ({ page }) => {
