@@ -3,7 +3,7 @@ import { FILMS, filmPersonnalise, type Film, type TypeFilm } from '../domain/fil
 import { FILTRES, LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
 import { avisIso, borneIso, isosPour } from '../domain/iso';
 import { developpement } from '../domain/films';
-import { CHOIX_INTENTION } from '../domain/synthese';
+import { CHOIX_INTENTION, CHOIX_NUIT } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso } from '../store';
 import { usePellicule } from './carnet';
 import { Seg, Viewfinder, Warn } from './ui';
@@ -157,11 +157,11 @@ export function PriseDeVue() {
 }
 
 export function ResultatSouhaite() {
-  const { intentions, choisirIntention } = useApp();
+  const { intentions, nuit, choisirIntention } = useApp();
   const actuelle = intentions[0] ?? null;
   return (
     <div className="chips" role="group" aria-label="Résultat souhaité">
-      {CHOIX_INTENTION.map(({ id, nom }) => (
+      {(nuit ? CHOIX_NUIT : CHOIX_INTENTION).map(({ id, nom }) => (
         <button key={nom} type="button" className="chip" aria-pressed={id === actuelle} onClick={() => choisirIntention(id)}>
           {nom}
         </button>
@@ -175,7 +175,7 @@ export function ResultatSouhaite() {
 export function ChoixLumiere({ apres }: { apres?: () => void }) {
   const { photo, lumiere, setLumiere, filtreId, setFiltre } = useApp();
   const lue = photo && photo.ev100Exif !== null ? photo.ev100Exif + photo.correctionIL : null;
-  const choix = (['auto', 'soleil', 'nuages', 'ombre', 'interieur'] as Lumiere[]).filter((l) => l !== 'auto' || lue !== null);
+  const choix = (['auto', 'soleil', 'nuages', 'ombre', 'interieur', 'neons', 'rueVive', 'rue'] as Lumiere[]).filter((l) => l !== 'auto' || lue !== null);
   return (
     <div className="col">
       <div className="col serre" role="group" aria-label="Lumière sur place">

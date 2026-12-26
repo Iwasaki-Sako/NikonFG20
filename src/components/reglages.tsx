@@ -14,13 +14,14 @@ export function Reglage({ r }: { r: Resultat }) {
   const iso = useIso();
   const scene = useScene();
   const { nb } = usePellicule();
-  const { photo, mainLevee, intentions, mode, compensation, imposer, setIso, setMainLevee, setMode, setCompensation, ouvrirFeuille } = useApp();
+  const { photo, nuit, mainLevee, intentions, mode, compensation, imposer, setIso, setMainLevee, setMode, setCompensation, ouvrirFeuille } = useApp();
   const auto = mode === 'A';
   const silhouette = intentions[0] === 'silhouette';
+  const cause = { silhouette: 'Silhouette', ombres: 'Ombres', neons: 'Néons' }[intentions[0] as string];
   const c = r.couple;
   const i = OUVERTURES.findIndex((o) => o.n === c.ouverture.n);
   const aller = (k: number) => imposer({ type: 'ouverture', n: OUVERTURES[k].n });
-  const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0], sujetIL: photo?.sujetIL });
+  const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0], sujetIL: photo?.sujetIL, nuit });
   const agir = (a: ActionReglage) => {
     if (a.type === 'ouverture') imposer({ type: 'ouverture', n: a.n });
     else if (a.type === 'iso') setIso(a.iso);
@@ -79,7 +80,7 @@ export function Reglage({ r }: { r: Resultat }) {
       {r.geste.type !== 'aucun' && (
         <p className="geste">
           <Icon name="dial" size={20} />
-          {texteGeste(r.geste, iso, silhouette ? 'Silhouette' : intentions[0] === 'ombres' ? 'Ombres' : undefined)}
+          {texteGeste(r.geste, iso, r.biais.compensation ? undefined : cause)}
         </p>
       )}
       <div className="synthese">
@@ -94,12 +95,12 @@ export function Reglage({ r }: { r: Resultat }) {
 
 /** Le conseil du moment ; toucher ouvre tous les autres. */
 export function Astuce() {
-  const { intentions, ouvrirFeuille } = useApp();
+  const { intentions, nuit, ouvrirFeuille } = useApp();
   return (
     <button type="button" className="astuce" onClick={() => ouvrirFeuille('conseils')}>
       <span>
         <b>Pour une plus belle photo</b>
-        {astuce(intentions[0])}
+        {astuce(intentions[0], nuit)}
       </span>
       <Icon name="next" size={18} />
     </button>
@@ -109,7 +110,7 @@ export function Astuce() {
 export function Conseils({ r }: { r: Resultat }) {
   const film = useFilm();
   const scene = useScene();
-  const intentions = useApp((s) => s.intentions);
+  const { intentions, nuit } = useApp();
   const b = r.biais.total;
   const duFilm = conseilFilm(film, r.mode);
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
@@ -117,7 +118,7 @@ export function Conseils({ r }: { r: Resultat }) {
     <div className="col conseils">
       <div className="card">
         <h3>Pour une plus belle photo</h3>
-        <p>{astuce(intentions[0])}</p>
+        <p>{astuce(intentions[0], nuit)}</p>
       </div>
       {r.avertissements.map((a) => (
         <Warn key={a.code} niveau={a.niveau}>{a.message}</Warn>

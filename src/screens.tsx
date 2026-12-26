@@ -5,7 +5,7 @@ import { Astuce, Conseils, Reglage } from './components/reglages';
 import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
 import type { Film } from './domain/films';
-import { FILTRES, LIBELLES_LUMIERE } from './domain/presets';
+import { FILTRES, lumiereCourte } from './domain/presets';
 import { formatEV, tousLesFilms, useApp, useFilm, useIso, useResultat, useScene } from './store';
 
 function Retour({ label, onClick }: { label: string; onClick?: () => void }) {
@@ -263,7 +263,7 @@ export function Reglages() {
   const wide = useWide();
   const r = useResultat();
   const scene = useScene();
-  const { photo, lumiere, filtreId, feuille, ouvrirFeuille, retour, retourAlbum } = useApp();
+  const { photo, lumiere, nuit, setNuit, filtreId, feuille, ouvrirFeuille, retour, retourAlbum } = useApp();
   const { prochain } = usePellicule();
   const enCours = useRef(false);
   const filtre = FILTRES.find((f) => f.id === filtreId);
@@ -298,8 +298,14 @@ export function Reglages() {
             )}
             {scene && (
               <button type="button" className="sur-photo" onClick={() => ouvrirFeuille('lumiere')}>
-                {lumiere === 'auto' ? 'Lumière' : LIBELLES_LUMIERE[lumiere]} · {formatEV(scene.ev)}
+                {lumiereCourte(lumiere)} · {formatEV(scene.ev)}
                 {filtre && filtre.facteur > 1 ? ` · ${filtre.nom}` : ''}
+              </button>
+            )}
+            {scene && (
+              <button type="button" className="sur-photo nuit" aria-pressed={nuit} onClick={() => setNuit(!nuit)}>
+                <Icon name="lune" size={18} />
+                Nuit
               </button>
             )}
           </div>

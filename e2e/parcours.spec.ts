@@ -10,22 +10,30 @@ async function sansDebord(page: Page) {
 }
 
 /** JPEG 4:3 uni ; avec EXIF 1/100 s, f/4, ISO 100 (IL 10,6) si demandé. */
-async function jpeg(page: Page, exif = false, w = 1200, contreJour = false) {
-  const b64 = await page.evaluate(([w, contreJour]) => {
+async function jpeg(page: Page, exif = false, w = 1200, sujet: '' | 'contreJour' | 'nuit' = '') {
+  const b64 = await page.evaluate(([w, sujet]) => {
     const c = document.createElement('canvas');
     c.width = w as number;
     c.height = (c.width * 3) / 4;
     const x = c.getContext('2d')!;
     x.fillStyle = '#777';
     x.fillRect(0, 0, c.width, c.height);
-    if (contreJour) {
+    if (sujet === 'nuit') {
+      x.fillStyle = '#000';
+      x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = '#ff50d0';
+      x.fillRect(c.width * 0.05, c.height * 0.1, c.width * 0.2, c.height * 0.2);
+      x.fillStyle = '#50e0ff';
+      x.fillRect(c.width * 0.75, c.height * 0.3, c.width * 0.2, c.height * 0.15);
+    }
+    if (sujet === 'contreJour') {
       x.fillStyle = '#444';
       x.beginPath();
       x.arc(c.width / 2, c.height / 2, c.height / 4, 0, 7);
       x.fill();
     }
     return c.toDataURL('image/jpeg', 0.95).split(',')[1];
-  }, [w, contreJour] as const);
+  }, [w, sujet] as const);
   const brut = Buffer.from(b64, 'base64');
   if (!exif) return brut;
   const t = Buffer.alloc(84);
@@ -44,7 +52,7 @@ async function jpeg(page: Page, exif = false, w = 1200, contreJour = false) {
   t.writeUInt16BE(3, 26);
   champ(28, 0x829a, 5, 68);
   champ(40, 0x829d, 5, 76);
-  champ(52, 0x8827, 3, 100);
+  champ(52, 0x8827, 3, sujet === 'nuit' ? 1600 : 100);
   [1, 100, 4, 1].forEach((v, i) => t.writeUInt32BE(v, 68 + 4 * i));
   const corps = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), t]);
   const tete = Buffer.from([0xff, 0xe1, 0, 0]);
@@ -325,7 +333,7 @@ test('mode A et compensation : bague ISO, bouton, contre-jour, vue notée', asyn
   await bouton(page, 'Équilibré').click();
   // nouvelle photo à contre-jour : le mode reste, la compensation repart de 0 et est proposée
   await bouton(page, 'Nouvelle photo').click();
-  await importer(page, await jpeg(page, true, 1200, true));
+  await importer(page, await jpeg(page, true, 1200, 'contreJour'));
   await expect(bouton(page, 'Mode A', true)).toHaveAttribute('aria-pressed', 'true');
   await expect(geste).toHaveCount(0);
   await expect(page.locator('.synthese')).toContainText('Sujet plus sombre que le fond');
@@ -338,6 +346,54 @@ test('mode A et compensation : bague ISO, bouton, contre-jour, vue notée', asyn
   await expect(bouton(page, 'Vitesse plus lente')).toBeVisible();
   await bouton(page, 'Retour aux vues de l’album').click();
   await expect(page.locator('.entry')).toContainText('Mode A · +2 IL');
+});
+
+test('nuit : reconnue dans la photo, néons, mouvement, traînées', async ({ page }) => {
+  await page.addInitScript(() => {
+    Date.prototype.getHours = () => 21;
+  });
+  await page.goto('/');
+  await creer(page, 'Tokyo', /HP5/);
+  const n = page.viewportSize()!.width;
+  const chips = page.getByRole('group', { name: 'Résultat souhaité' });
+  await importer(page, await jpeg(page, true, 1200, 'nuit'));
+  await expect(bouton(page, 'Nuit', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(chips.getByRole('button')).toHaveText(['Équilibré', 'Néons', 'Tout net', 'Filé', 'Traînées', 'Mouvement', 'Fond flou']);
+  // toujours deux rangées, comme le jour
+  expect((await chips.boundingBox())!.height).toBeLessThan(110);
+  await sansDebord(page);
+  await bouton(page, 'Mode A', true).click();
+  await bouton(page, 'Néons', true).click();
+  await expect(page.locator('.geste')).toContainText('Néons');
+  await expect(page.locator('.geste')).toContainText('bague ISO');
+  await page.screenshot({ path: `test-results/nuit-neons-${n}.png`, fullPage: true });
+  await bouton(page, 'Mouvement', true).click();
+  await expect(sortie(page, 'Vitesse')).toHaveText('≈1/15');
+  await expect(page.locator('.synthese')).toContainText('Calez-vous');
+  await page.screenshot({ path: `test-results/nuit-mouvement-${n}.png`, fullPage: true });
+  await bouton(page, 'Traînées', true).click();
+  await expect(bouton(page, 'Trépied', true).first()).toHaveAttribute('aria-pressed', 'true');
+  // lumière donnée à la main : rue peu éclairée
+  await page.locator('.sur-photo').first().click();
+  await bouton(page, /^Nuit, rue sombre/).click();
+  await expect(page.locator('.sur-photo').first()).toHaveText('Rue sombre · IL 5');
+  await bouton(page, 'Manuel', true).first().click();
+  await expect(sortie(page, 'Vitesse')).toHaveText(/^B /);
+  await expect(page.locator('.synthese')).toContainText('déclencheur souple');
+  await page.screenshot({ path: `test-results/nuit-trainees-${n}.png`, fullPage: true });
+  await bouton(page, 'Noter la vue').click();
+  await expect(page.getByText('Vue 1 notée')).toBeVisible();
+  // d'un toucher, retour aux choix de jour ; « Traînées » n'y existe pas
+  await bouton(page, 'Nuit', true).click();
+  await expect(bouton(page, 'Silhouette')).toBeVisible();
+  await expect(bouton(page, 'Équilibré')).toHaveAttribute('aria-pressed', 'true');
+  // photo de jour ensuite : le mode nuit ne reste pas
+  await bouton(page, 'Nuit', true).click();
+  await bouton(page, 'Nouvelle photo').click();
+  await importer(page, await jpeg(page, true));
+  await expect(bouton(page, 'Nuit', true)).toHaveAttribute('aria-pressed', 'false');
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await expect(page.locator('.entry')).toContainText('Traînées de lumière');
 });
 
 test('un album se supprime depuis l’accueil, avec confirmation', async ({ page }) => {

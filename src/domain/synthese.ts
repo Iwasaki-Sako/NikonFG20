@@ -29,6 +29,26 @@ export const CHOIX_INTENTION: { id: Intention | null; nom: string }[] = [
   { id: 'silhouette', nom: 'Silhouette' },
 ];
 
+/** La nuit : « Figer », « Ombres » et « Silhouette » laissent la place aux effets de lumière. */
+export const CHOIX_NUIT: { id: Intention | null; nom: string }[] = [
+  { id: null, nom: 'Équilibré' },
+  { id: 'neons', nom: 'Néons' },
+  { id: 'toutNet', nom: 'Tout net' },
+  { id: 'file', nom: 'Filé' },
+  { id: 'trainees', nom: 'Traînées' },
+  { id: 'mouvement', nom: 'Mouvement' },
+  { id: 'fondFlou', nom: 'Fond flou' },
+];
+
+const ASTUCES_NUIT: Partial<Record<Intention, string>> = {
+  neons: 'Cherchez les reflets : sol mouillé, vitres, carrosseries.',
+  toutNet: 'Trépied et heure bleue : le ciel garde encore du détail.',
+  file: 'Suivez un vélo ou une voiture : les néons deviennent des traits.',
+  trainees: 'Ouvrez juste avant le passage des voitures, fermez après.',
+  mouvement: 'Une personne immobile, nette parmi des passants flous.',
+  fondFlou: 'Des lumières loin derrière le sujet deviennent des ronds.',
+};
+
 const ASTUCES: Partial<Record<Intention, string>> = {
   fondFlou: 'Approchez-vous du sujet et éloignez-le du fond : le flou augmente.',
   toutNet: 'Faites le point au premier tiers de la scène, pas à l’infini.',
@@ -38,7 +58,8 @@ const ASTUCES: Partial<Record<Intention, string>> = {
   silhouette: 'Cachez le soleil derrière le sujet, sur un fond dégagé.',
 };
 
-export function astuce(i: Intention | undefined): string {
+export function astuce(i: Intention | undefined, nuit = false): string {
+  if (nuit) return (i && ASTUCES_NUIT[i]) ?? 'Placez le sujet près d’une vitrine ou d’une enseigne : elle l’éclaire.';
   return (i && ASTUCES[i]) ?? 'Gardez la lumière dans votre dos ou sur le côté du sujet.';
 }
 
@@ -48,6 +69,9 @@ const RESUMES: Partial<Record<Intention, string>> = {
   file: 'Vitesse lente : le mouvement laisse une traînée.',
   ombres: 'Le film reçoit un peu plus de lumière.',
   silhouette: 'Exposé pour le ciel : le sujet sera noir.',
+  neons: 'Couleurs des enseignes gardées, ciel bien noir.',
+  mouvement: 'Le décor reste net, ce qui bouge devient flou.',
+  trainees: 'Les phares laissent des lignes de lumière.',
 };
 
 export interface Contexte {
@@ -59,10 +83,12 @@ export interface Contexte {
   intention?: Intention;
   /** sous-exposition prévue du sujet au centre, lue dans la photo */
   sujetIL?: number;
+  nuit?: boolean;
 }
 
 export function synthese(r: Resultat, c: Contexte): Synthese {
   const code = (x: string) => r.avertissements.some((a) => a.code === x);
+  const nd = (x: string) => `filtre ${r.avertissements.find((a) => a.code === x)!.message.match(/ND\d+/)![0]}`;
   const ouvertures = [...OBJECTIF.ouvertures].sort((a, b) => a.av - b.av);
   const couple = r.couple;
   const conseille: ActionReglage | undefined = r.impose ? { type: 'conseille', label: 'Conseillé' } : undefined;
@@ -74,6 +100,14 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
       texte: `Trop de lumière pour ${couple.ouverture.label} : filtre ND${couple.nd} nécessaire.`,
       action: o && { type: 'ouverture', n: o.n, label: `Fermer à ${o.label}` },
     };
+  }
+  if (c.intention === 'trainees' && c.mainLevee) {
+    return { grave: true, texte: 'Traînées de lumière : appareil sur trépied obligatoire.', action: { type: 'trepied', label: 'Trépied' } };
+  }
+  if (code('traineesTropClair')) return { grave: true, texte: `Trop de lumière pour de longues traînées : ${nd('traineesTropClair')} ou nuit plus noire.`, action: conseille };
+  if (code('mouvementTropClair')) return { grave: true, texte: `Trop de lumière pour un flou de mouvement : ${nd('mouvementTropClair')}.`, action: conseille };
+  if (code('bouge') && c.intention === 'mouvement' && !r.impose) {
+    return { grave: true, texte: 'Trop sombre pour ce flou à main levée.', action: { type: 'trepied', label: 'Trépied' } };
   }
   if (code('bouge')) {
     const o = ouvertures
@@ -103,7 +137,7 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
       : corrigee === null
         ? `Pose B d’environ ${formatDuree(mesuree)} : essayez aussi le double et le quadruple.`
         : `Pose B de ${formatDuree(corrigee)}, avec un déclencheur souple.`;
-    return { grave: true, texte, action: conseille };
+    return { grave: c.intention !== 'trainees' || code('poseMax'), texte, action: conseille };
   }
   if (code('uneSeconde') && auto) return { grave: true, texte: 'À 1 s, ce film demande le double : posez 2 s en B.', action: { type: 'manuel', label: 'Manuel' } };
   if (code('uneSeconde')) return { grave: true, texte: 'À 1 s, ce film demande le double : posez 2 s en mode B.', action: conseille };
@@ -113,7 +147,7 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
   if (code('diapoContraste')) return { grave: true, texte: 'Scène très contrastée pour une diapo : doublez la vue à ±1/2 IL.', action: conseille };
   if (!c.fiable) return { grave: true, texte: 'Mesure peu fiable (HDR, mode nuit) : vérifiez avec le FG-20.', action: conseille };
   const aCompenser = compensationSujet(c.sujetIL, c.film.type === 'diapo') - (c.intention === 'ombres' ? 1 : 0);
-  if (aCompenser > 0 && !r.biais.compensation && c.intention !== 'silhouette') {
+  if (aCompenser > 0 && !c.nuit && !r.biais.compensation && c.intention !== 'silhouette') {
     return {
       grave: false,
       texte: 'Sujet plus sombre que le fond : il manquerait de lumière.',
@@ -121,6 +155,9 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
     };
   }
   const reste = code('ecart') ? ` Écart de ${formatIL(couple.ecartIL)} IL, dû aux crans du boîtier.` : '';
+  if (c.intention === 'mouvement' && c.mainLevee && !r.impose) {
+    return { grave: false, texte: `Calez-vous contre un mur : le décor doit rester net.${reste}`, action: { type: 'trepied', label: 'Trépied' } };
+  }
   if (r.impose) return { grave: false, texte: `Même exposition, réglée à la main.${reste}`, action: conseille };
   const base =
     c.intention === 'fondFlou'

@@ -5,6 +5,8 @@ import type { Compensation, Mode } from './domain/compensation';
 import { calculer, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
+import { estNuit, LUMIERES_NUIT } from './domain/nuit';
+import { CHOIX_INTENTION, CHOIX_NUIT } from './domain/synthese';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
 import { glisser } from './lib/glisse';
 import type { PhotoAnalysee } from './lib/image';
@@ -26,6 +28,8 @@ interface Etat {
   intentions: Intention[];
   mainLevee: boolean;
   impose: Impose;
+  /** scène de nuit : reconnue dans la photo, modifiable d'un toucher */
+  nuit: boolean;
   mode: Mode;
   /** remise à zéro à chaque nouvelle photo */
   compensation: Compensation;
@@ -47,6 +51,7 @@ interface Etat {
   choisirIntention: (i: Intention | null) => void;
   setMainLevee: (v: boolean) => void;
   imposer: (i: Impose) => void;
+  setNuit: (n: boolean) => void;
   setMode: (m: Mode) => void;
   setCompensation: (c: Compensation) => void;
   setFiltre: (id: string) => void;
@@ -76,6 +81,17 @@ const kvStorage: StateStorage = {
   },
 };
 
+function photoDeNuit(p: PhotoAnalysee | null): boolean {
+  if (!p || p.ev100Exif === null) return false;
+  return estNuit({ ev: p.ev100Exif + p.correctionIL, heure: new Date(p.date).getHours(), hautes: p.hautesLumieres, ombres: p.ombres });
+}
+
+/** Jour ↔ nuit : un résultat souhaité absent de l'autre liste revient à « Équilibré ». */
+function passer(nuit: boolean, intentions: Intention[]) {
+  const liste = nuit ? CHOIX_NUIT : CHOIX_INTENTION;
+  return { nuit, intentions: intentions.filter((i) => liste.some((x) => x.id === i)) };
+}
+
 export const useApp = create<Etat>()(
   persist(
     (set, get) => ({
@@ -90,6 +106,7 @@ export const useApp = create<Etat>()(
       intentions: [],
       mainLevee: true,
       impose: null,
+      nuit: false,
       mode: 'M',
       compensation: 0,
       filtreId: 'aucun',
@@ -119,15 +136,17 @@ export const useApp = create<Etat>()(
       },
       setNomNeuf: (nomNeuf) => set({ nomNeuf }),
       // sans EXIF, « auto » ne donne aucune lumière : l'écran demande de la choisir
-      setPhoto: (photo) => set({ photo, impose: null, compensation: 0, lumiere: 'auto' }),
-      setLumiere: (lumiere) => set({ lumiere, impose: null }),
+      setPhoto: (photo) => set({ photo, impose: null, compensation: 0, lumiere: 'auto', ...passer(photoDeNuit(photo), get().intentions) }),
+      setLumiere: (lumiere) =>
+        set({ lumiere, impose: null, ...passer(lumiere === 'auto' ? photoDeNuit(get().photo) : LUMIERES_NUIT.includes(lumiere), get().intentions) }),
+      setNuit: (nuit) => set({ impose: null, ...passer(nuit, get().intentions) }),
       setIso: (iso) => {
         set({ iso, impose: null });
         const id = get().pelliculeId;
         if (id) void db.pellicules.update(id, { iso });
       },
       ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f] }),
-      choisirIntention: (i) => set({ intentions: i ? [i] : [], impose: null, ...(i === 'silhouette' && { compensation: 0 as const }) }),
+      choisirIntention: (i) => set({ intentions: i ? [i] : [], impose: null, ...(i === 'silhouette' && { compensation: 0 as const }), ...(i === 'trainees' && { mainLevee: false }) }),
       setMainLevee: (mainLevee) => set({ mainLevee, impose: null }),
       imposer: (impose) => set({ impose }),
       setMode: (mode) => set({ mode }),
@@ -219,6 +238,7 @@ export function useResultat(): Resultat | null {
     contraste: s.photo?.contraste,
     mode: s.mode,
     compensation: s.compensation,
+    nuit: s.nuit,
   });
 }
 
