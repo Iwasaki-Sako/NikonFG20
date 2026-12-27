@@ -5,7 +5,7 @@ import type { Compensation, Mode } from './domain/compensation';
 import { calculer, type Entree, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
-import { deNuit, estNuit, LUMIERES_NUIT, poseVoulue, SITUATIONS_NUIT, trepiedVoulu } from './domain/nuit';
+import { aLaLampe, deLightpainting, deNuit, estNuit, LUMIERES_NUIT, poseVoulue, SITUATIONS_NUIT, trepiedVoulu } from './domain/nuit';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
 import { glisser } from './lib/glisse';
 import type { PhotoAnalysee } from './lib/image';
@@ -87,19 +87,21 @@ function photoDeNuit(p: PhotoAnalysee | null): boolean {
 /** Un résultat souhaité entraîne le mode B et le trépied s'il en a besoin, et les rend en partant. */
 function choisir(i: Intention | null, s: Etat) {
   const avant = s.intentions[0];
-  const mode = poseVoulue(i) ? 'B' : poseVoulue(avant) && s.mode === 'B' ? s.modeAvant : s.mode;
+  // « Lumières qui dansent » se fait à la main, jamais en B
+  const danse = i === 'lpDanse';
+  const mode = poseVoulue(i) ? 'B' : (danse || poseVoulue(avant)) && s.mode === 'B' ? s.modeAvant : s.mode;
   return {
     intentions: i ? [i] : [],
     mode,
     modeAvant: s.mode === 'B' ? s.modeAvant : s.mode,
-    mainLevee: trepiedVoulu(i) ? false : trepiedVoulu(avant) ? true : s.mainLevee,
+    mainLevee: trepiedVoulu(i) ? false : danse || trepiedVoulu(avant) ? true : s.mainLevee,
   };
 }
 
 /** Nuit reconnue : « Nuit et lumière » se choisit seul. En pleine lumière, il s'efface. */
 function apresLumiere(ev: number | null, nuit: boolean, s: Etat) {
   const i = s.intentions[0];
-  if (nuit && !deNuit(i) && i !== 'lightpainting') return choisir(SITUATIONS_NUIT[0], s);
+  if (nuit && !deNuit(i) && !deLightpainting(i)) return choisir(SITUATIONS_NUIT[0], s);
   if (ev !== null && ev >= 11 && deNuit(i)) return choisir(null, s);
   return {};
 }
@@ -159,7 +161,7 @@ export const useApp = create<Etat>()(
         if (id) void db.pellicules.update(id, { iso });
       },
       ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f] }),
-      choisirIntention: (i) => set({ impose: null, ...choisir(i, get()), ...((i === 'silhouette' || i === 'lightpainting') && { compensation: 0 as const }) }),
+      choisirIntention: (i) => set({ impose: null, ...choisir(i, get()), ...((i === 'silhouette' || aLaLampe(i)) && { compensation: 0 as const }) }),
       setMainLevee: (mainLevee) => set({ mainLevee, impose: null }),
       imposer: (impose) => set({ impose }),
       setMode: (mode) => {

@@ -6,8 +6,13 @@ import type { Lumiere } from './presets';
 export const SITUATIONS_NUIT: Intention[] = ['ruelle', 'neonGros', 'portrait', 'vitrine', 'reflets', 'mouvement', 'trainees'];
 /** 'neons' : choix des premières versions */
 export const deNuit = (i?: Intention | null): boolean => !!i && (i === 'neons' || SITUATIONS_NUIT.includes(i));
+/** Effets proposés sous « Lightpainting », dans l'ordre de l'écran. */
+export const EFFETS_LUMIERE: Intention[] = ['lightpainting', 'lpPhares', 'lpEcriture', 'lpCercle', 'lpDecor', 'lpManege', 'lpDanse'];
+export const deLightpainting = (i?: Intention | null): boolean => !!i && EFFETS_LUMIERE.includes(i);
+/** La lumière vient d'une lampe tenue par le photographe. */
+export const aLaLampe = (i?: Intention | null): boolean => i === 'lightpainting' || i === 'lpEcriture' || i === 'lpCercle' || i === 'lpDecor';
 /** Se fait en mode B, obturateur ouvert à la main. */
-export const poseVoulue = (i?: Intention | null): boolean => i === 'trainees' || i === 'lightpainting';
+export const poseVoulue = (i?: Intention | null): boolean => i === 'trainees' || (deLightpainting(i) && i !== 'lpDanse');
 export const trepiedVoulu = (i?: Intention | null): boolean => poseVoulue(i) || i === 'mouvement';
 
 /** Exposition qui garde la couleur des enseignes sans perdre la rue : néons 9 à 10 IL, rues éclairées 7 à 8. */

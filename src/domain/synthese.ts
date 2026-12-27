@@ -3,8 +3,8 @@ import { compensationSujet, type Compensation } from './compensation';
 import { couplePourOuverture, formatDuree, formatIL, isoSuffit, isoSuperieur, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { OBJECTIF, tvMainLevee } from './lens';
-import { deNuit, poseVoulue } from './nuit';
-import { SITUATIONS } from './shooting';
+import { aLaLampe, deLightpainting, deNuit, poseVoulue } from './nuit';
+import { EFFETS, SITUATIONS } from './shooting';
 
 export type ActionReglage =
   | { type: 'ouverture'; n: number; label: string }
@@ -40,13 +40,13 @@ const ASTUCES: Partial<Record<Intention, string>> = {
   figer: 'Déclenchez au sommet du geste : le mouvement y ralentit.',
   file: 'Suivez le sujet et déclenchez sans arrêter votre geste.',
   ombres: 'Gardez le ciel hors du cadre : il écrase les ombres.',
-  lightpainting: 'Lampe tournée vers l’objectif, dessinez sans vous arrêter.',
   silhouette: 'Cachez le soleil derrière le sujet, sur un fond dégagé.',
 };
 
 /** `sombre` : très peu de lumière dans la scène */
 export function astuce(i: Intention | undefined, sombre = false): string {
   if (deNuit(i)) return SITUATIONS.find((x) => x.id === i)?.comment ?? 'Cherchez les reflets : sol mouillé, vitres, carrosseries.';
+  if (deLightpainting(i)) return EFFETS.find((x) => x.id === i)!.comment;
   if (i && ASTUCES[i]) return ASTUCES[i];
   return sombre ? 'Rapprochez le sujet d’une lampe ou d’une fenêtre : elle fera toute la photo.' : 'Gardez la lumière dans votre dos ou sur le côté du sujet.';
 }
@@ -61,6 +61,7 @@ const RESUMES: Partial<Record<Intention, string>> = {
   reflets: 'Couleurs des enseignes gardées, ciel bien noir.',
   vitrine: 'Vitrine bien exposée : le sujet sera noir.',
   neonGros: 'Le tube garde sa couleur, le fond reste noir.',
+  lpDanse: 'Bougez l’appareil d’un seul geste pendant la pose.',
   ruelle: 'Ambiance de la rue gardée, sans bougé.',
   portrait: 'Visage net, lumières du fond en ronds.',
   mouvement: 'Le décor reste net, ce qui bouge devient flou.',
@@ -98,11 +99,15 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
   if (c.mainLevee && (enB || poseVoulue(c.intention))) {
     return { grave: true, texte: 'Pose longue : trépied obligatoire.', action: { type: 'trepied', label: 'Trépied' } };
   }
-  if (c.intention === 'lightpainting') {
-    if (!enB) return { grave: true, texte: 'Le lightpainting se fait en mode B.', action: versB };
+  if (c.intention === 'lpDanse') {
+    if (code('danseTropClair')) return { grave: true, texte: `Trop de lumière pour cet effet : ${nd('danseTropClair')} ou nuit plus noire.`, action: conseille };
+    if (couple.etat === 'poseB') return { grave: true, texte: 'Trop sombre pour cet effet : cadrez des lumières plus vives.', action: conseille };
+  }
+  if (!enB && deLightpainting(c.intention) && poseVoulue(c.intention)) return { grave: true, texte: 'Cet effet se fait en mode B.', action: versB };
+  if (aLaLampe(c.intention)) {
     if (code('peintTropClair')) return { grave: true, texte: 'Trop de lumière ici : cherchez un endroit plus sombre.', action: conseille };
     const fond = couple.ecartIL <= -3 ? 'Décor noir : seule votre lumière apparaîtra.' : 'Le décor restera visible, un peu sombre.';
-    return { grave: false, texte: `${fond} De 5 à 15 s selon votre dessin.`, action: conseille };
+    return { grave: false, texte: `${fond} De 5 à 15 s selon votre geste.`, action: conseille };
   }
   if (code('poseTropClair')) return { grave: true, texte: 'Trop de lumière pour le mode B.', action: { type: 'manuel', label: 'Manuel' } };
   if (code('traineesTropClair')) return { grave: true, texte: `Trop de lumière pour de longues traînées : ${nd('traineesTropClair')} ou nuit plus noire.`, action: conseille };

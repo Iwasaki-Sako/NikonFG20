@@ -409,6 +409,11 @@ test('lightpainting : mode B, trépied et méthode', async ({ page }) => {
   await importer(page, await jpeg(page, true));
   await bouton(page, 'Mode A', true).click();
   await bouton(page, 'Lightpainting', true).click();
+  // plié : la liste des effets s'ouvre d'elle-même
+  if (!estDeplie(page)) {
+    await expect(page.getByRole('dialog', { name: 'Lightpainting' })).toBeVisible();
+    await page.goBack();
+  }
   await expect(bouton(page, 'Mode B', true)).toHaveAttribute('aria-pressed', 'true');
   await expect(bouton(page, 'Trépied', true)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.synthese')).toContainText('Trop de lumière ici');
@@ -418,11 +423,35 @@ test('lightpainting : mode B, trépied et méthode', async ({ page }) => {
   await expect(sortie(page, 'Vitesse')).toHaveText(/^B \d+ s$/);
   await expect(page.getByText('Le temps de dessiner', { exact: true })).toBeVisible();
   await page.screenshot({ path: `test-results/peint-${n}.png` });
-  if (!estDeplie(page)) await bouton(page, /Pour une plus belle photo/).click();
-  await expect(page.getByRole('heading', { name: 'La méthode' })).toBeVisible();
+  const ouvrir = () => (estDeplie(page) ? Promise.resolve() : bouton(page, /Pour une plus belle photo/).click());
+  const fermer = async () => {
+    if (!estDeplie(page)) await page.goBack();
+  };
+  const effets = page.getByRole('group', { name: 'Effet' });
+  const methode = page.getByRole('list', { name: 'La méthode' });
+  await ouvrir();
+  await expect(effets.getByRole('button')).toHaveCount(7);
+  await expect(methode).toContainText('Dessinez');
+  // choisir un effet déplie sa méthode, sans fermer la liste
+  await effets.getByRole('button', { name: /Traînées de phares/ }).click();
+  await expect(methode).toHaveCount(1);
+  await expect(methode).toContainText('feux rouges');
   await sansDebord(page);
   await page.screenshot({ path: `test-results/peint-methode-${n}.png` });
-  if (!estDeplie(page)) await page.goBack();
+  // « Lumières qui dansent » se fait à la main, dans le mode d'avant
+  await effets.getByRole('button', { name: /Lumières qui dansent/ }).click();
+  await fermer();
+  await expect(bouton(page, 'Lightpainting', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(bouton(page, 'Mode A', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(bouton(page, 'Main levée', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortie(page, 'Vitesse')).toHaveText(/^≈(1\/2|1)$/);
+  await page.screenshot({ path: `test-results/peint-danse-${n}.png` });
+  // l'effet choisi reste choisi quand on touche de nouveau « Lightpainting »
+  await bouton(page, 'Lightpainting', true).click();
+  await expect(effets.getByRole('button', { name: /Lumières qui dansent/ })).toHaveAttribute('aria-pressed', 'true');
+  await effets.getByRole('button', { name: /Cercle et sphère/ }).click();
+  await fermer();
+  await expect(bouton(page, 'Mode B', true)).toHaveAttribute('aria-pressed', 'true');
   await bouton(page, 'Tout net').click();
   await expect(bouton(page, 'Mode A', true)).toHaveAttribute('aria-pressed', 'true');
 });

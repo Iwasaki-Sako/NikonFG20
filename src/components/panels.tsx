@@ -3,7 +3,7 @@ import { FILMS, filmPersonnalise, type Film, type TypeFilm } from '../domain/fil
 import { FILTRES, LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
 import { avisIso, borneIso, isosPour } from '../domain/iso';
 import { developpement } from '../domain/films';
-import { deNuit, SITUATIONS_NUIT } from '../domain/nuit';
+import { deLightpainting, deNuit, SITUATIONS_NUIT } from '../domain/nuit';
 import { CHOIX_INTENTION } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso } from '../store';
 import { usePellicule } from './carnet';
@@ -160,12 +160,12 @@ export function PriseDeVue() {
 export function ResultatSouhaite() {
   const { intentions, choisirIntention, ouvrirFeuille } = useApp();
   const wide = useWide();
-  const actuelle = deNuit(intentions[0]) ? 'nuit' : (intentions[0] ?? null);
+  const actuelle = deNuit(intentions[0]) ? 'nuit' : deLightpainting(intentions[0]) ? 'lightpainting' : (intentions[0] ?? null);
   const choisir = (id: (typeof CHOIX_INTENTION)[number]['id']) => {
-    if (id !== 'nuit') return choisirIntention(id);
-    if (actuelle !== 'nuit') choisirIntention(SITUATIONS_NUIT[0]);
+    // toucher de nouveau « Nuit et lumière » ou « Lightpainting » garde la situation choisie
+    if (id !== actuelle) choisirIntention(id === 'nuit' ? SITUATIONS_NUIT[0] : id);
     // déplié, les situations sont déjà affichées à droite
-    if (!wide) ouvrirFeuille('conseils');
+    if ((id === 'nuit' || id === 'lightpainting') && !wide) ouvrirFeuille('conseils');
   };
   return (
     <div className="chips resultat" role="group" aria-label="Résultat souhaité">

@@ -6,7 +6,7 @@ import { Astuce, Conseils, Reglage } from './components/reglages';
 import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
 import type { Film } from './domain/films';
-import { deNuit } from './domain/nuit';
+import { deLightpainting, deNuit } from './domain/nuit';
 import { FILTRES, lumiereCourte } from './domain/presets';
 import { formatEV, tousLesFilms, useApp, useFilm, useIso, useResultat, useScene } from './store';
 
@@ -332,7 +332,7 @@ export function Reglages() {
         )}
       </div>
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
-      {feuille === 'conseils' && r && <Panneau titre={deNuit(intentions[0]) ? 'Nuit et lumière' : intentions[0] === 'lightpainting' ? 'Lightpainting' : 'Conseils'}><Conseils r={r} apres={retour} /></Panneau>}
+      {feuille === 'conseils' && r && <Panneau titre={deNuit(intentions[0]) ? 'Nuit et lumière' : deLightpainting(intentions[0]) ? 'Lightpainting' : 'Conseils'}><Conseils r={r} apres={retour} /></Panneau>}
       {feuille === 'lumiere' && <Panneau titre="Lumière sur place"><ChoixLumiere apres={retour} /></Panneau>}
       {feuille === 'image' && <Panneau titre="Photo"><PhotoEnGrand /></Panneau>}
     </main>

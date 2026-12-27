@@ -2,8 +2,8 @@ import { texteGeste, type Compensation, type Mode } from '../domain/compensation
 import { formatIL, formatVitesse, type Resultat } from '../domain/exposure';
 import { conseilFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
-import { deNuit } from '../domain/nuit';
-import { astucesLightpainting, ETAPES_LIGHTPAINTING, materielNuit, reglageSituation, SITUATIONS, surPlace } from '../domain/shooting';
+import { aLaLampe, deLightpainting, deNuit } from '../domain/nuit';
+import { astucesLightpainting, EFFETS, materielNuit, reglageSituation, SITUATIONS, surPlace, type Situation } from '../domain/shooting';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
 import { formatEV, useApp, useEntree, useFilm, useIso, useScene } from '../store';
 import { usePellicule } from './carnet';
@@ -18,7 +18,7 @@ export function Reglage({ r }: { r: Resultat }) {
   const { nb } = usePellicule();
   const { photo, mainLevee, intentions, mode, compensation, imposer, setIso, setMainLevee, setMode, setCompensation, ouvrirFeuille } = useApp();
   const auto = mode === 'A';
-  const peint = intentions[0] === 'lightpainting';
+  const peint = aLaLampe(intentions[0]);
   const silhouette = intentions[0] === 'silhouette';
   const cause = { silhouette: 'Silhouette', ombres: 'Ombres', neons: 'Néons', vitrine: 'Vitrine', reflets: 'Reflets' }[intentions[0] as string];
   const c = r.couple;
@@ -64,7 +64,7 @@ export function Reglage({ r }: { r: Resultat }) {
           <span>{mode === 'B' ? 'Pose' : 'Vitesse'}</span>
           <output aria-label="Vitesse">{auto && c.etat === 'ok' ? `≈${vitesse}` : vitesse}</output>
           {peint ? (
-            <p>Le temps de dessiner</p>
+            <p>{intentions[0] === 'lpDecor' ? 'Le temps d’éclairer' : 'Le temps de dessiner'}</p>
           ) : auto ? (
             <p>{c.etat === 'poseB' ? 'Trop long pour le mode A' : 'Choisie par le FG-20'}</p>
           ) : (
@@ -109,11 +109,11 @@ export function Astuce() {
   const { intentions, ouvrirFeuille } = useApp();
   const scene = useScene();
   const i = intentions[0];
-  const situation = SITUATIONS.find((x) => x.id === i);
+  const situation = [...SITUATIONS, ...EFFETS].find((x) => x.id === i);
   return (
     <button type="button" className="astuce" onClick={() => ouvrirFeuille('conseils')}>
       <span>
-        <b>Pour une plus belle photo{deNuit(i) ? ` · ${SITUATIONS.length} situations` : i === 'lightpainting' ? ' · la méthode' : ''}</b>
+        <b>Pour une plus belle photo{deNuit(i) ? ` · ${SITUATIONS.length} situations` : deLightpainting(i) ? ` · ${EFFETS.length} effets` : ''}</b>
         {situation ? <strong>{situation.titre}. </strong> : null}
         {astuce(i, !!scene && scene.ev < SOMBRE)}
       </span>
@@ -122,31 +122,31 @@ export function Astuce() {
   );
 }
 
-function Liste({ titre, points, ordre }: { titre: string; points: string[]; ordre?: boolean }) {
-  const L = ordre ? 'ol' : 'ul';
+function Liste({ titre, points }: { titre: string; points: string[] }) {
   return (
     <div className="card">
       <h3>{titre}</h3>
-      <L>{points.map((x) => <li key={x}>{x}</li>)}</L>
+      <ul>{points.map((x) => <li key={x}>{x}</li>)}</ul>
     </div>
   );
 }
 
-/** Une situation de nuit s'applique d'un toucher, avec ses réglages pour la lumière mesurée. */
-function Situations({ apres }: { apres?: () => void }) {
+/** Une situation s'applique d'un toucher, avec ses réglages pour la lumière mesurée ; un effet déplie sa méthode. */
+function Situations({ label, liste, apres }: { label: string; liste: Situation[]; apres?: () => void }) {
   const e = useEntree();
   const { intentions, choisirIntention } = useApp();
   if (!e) return null;
   return (
-    <div className="idees" role="group" aria-label="Situation">
-      {SITUATIONS.map((x) => {
+    <div className="idees" role="group" aria-label={label}>
+      {liste.map((x) => {
         const d = reglageSituation(x.id, e);
+        const choisie = x.id === intentions[0];
         return (
+          <div key={x.id} className={choisie ? 'idee-bloc choisie' : 'idee-bloc'}>
           <button
-            key={x.id}
             type="button"
             className="idee"
-            aria-pressed={x.id === intentions[0]}
+            aria-pressed={choisie}
             onClick={() => {
               choisirIntention(x.id);
               apres?.();
@@ -159,6 +159,8 @@ function Situations({ apres }: { apres?: () => void }) {
               <span className="muted">{d.trepied ? 'Trépied' : 'Main levée'}</span>
             </span>
           </button>
+          {choisie && x.etapes && <ol aria-label="La méthode">{x.etapes.map((t) => <li key={t}>{t}</li>)}</ol>}
+          </div>
         );
       })}
     </div>
@@ -171,15 +173,15 @@ export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
   const scene = useScene();
   const { intentions } = useApp();
   const nuit = deNuit(intentions[0]);
-  const peint = intentions[0] === 'lightpainting';
+  const peint = deLightpainting(intentions[0]);
   const b = r.biais.total;
   const duFilm = conseilFilm(film, r.mode === 'A' ? 'A' : 'M');
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
   return (
     <div className="col conseils">
-      {nuit && <Situations apres={apres} />}
-      {peint && <Liste titre="La méthode" points={ETAPES_LIGHTPAINTING} ordre />}
-      {peint && <Liste titre="Pour une plus belle photo" points={astucesLightpainting(film)} />}
+      {nuit && <Situations label="Situation" liste={SITUATIONS} apres={apres} />}
+      {peint && <Situations label="Effet" liste={EFFETS} />}
+      {peint && <Liste titre="Pour une plus belle photo" points={astucesLightpainting(film, aLaLampe(intentions[0]))} />}
       {!nuit && !peint && (
         <div className="card">
           <h3>Pour une plus belle photo</h3>
@@ -199,7 +201,7 @@ export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
           {Math.abs(b) > 0.01 && `, exposition ajustée de ${formatIL(b)} IL`}.
         </p>
       </div>
-      {!peint && (
+      {!aLaLampe(intentions[0]) && (
         <div className="card">
           <h3>{film.nom}</h3>
           <p>{duFilm}</p>

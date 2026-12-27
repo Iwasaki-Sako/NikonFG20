@@ -4,7 +4,7 @@ import { calculer, formatVitesse, type Intention } from './exposure';
 import { FILMS } from './films';
 import { avisIso } from './iso';
 import { correctionNeons, estNuit } from './nuit';
-import { astucesLightpainting, materielNuit, reglageSituation, SITUATIONS, surPlace } from './shooting';
+import { astucesLightpainting, EFFETS, materielNuit, reglageSituation, SITUATIONS, surPlace } from './shooting';
 import { PRESETS_IL } from './presets';
 import { astuce, synthese } from './synthese';
 
@@ -91,7 +91,7 @@ it('nuit reconnue : sombre, tard, lumières vives sur fond noir', () => {
 });
 
 it('toutes les combinaisons de nuit donnent des textes lisibles', () => {
-  const ids: (Intention | undefined)[] = [undefined, 'toutNet', 'neons', 'lightpainting', ...SITUATIONS.map((x) => x.id)];
+  const ids: (Intention | undefined)[] = [undefined, 'toutNet', 'neons', ...EFFETS.map((x) => x.id), ...SITUATIONS.map((x) => x.id)];
   for (const f of FILMS) for (const ev of [-4, -0.1, 2, 5, 7, 9, 12, 15]) for (const id of ids) for (const main of [true, false]) for (const mode of ['A', 'M', 'B'] as const) for (const n of [0, 1.8, 22]) {
     const r = calculer({ evScene: ev, film: f, push: 0, intentions: id ? [id] : [], mainLevee: main, mode, contraste: 'fort', impose: n ? { type: 'ouverture', n } : null });
     const x = synthese(r, { film: f, mainLevee: main, nbVues: 0, fiable: true, intention: id, sujetIL: 2 });
@@ -171,6 +171,41 @@ describe('CineStill 800T', () => {
   });
 });
 
+describe('effets de lightpainting, CineStill 800T', () => {
+  const c = film('cinestill800t');
+  const reglage = (id: Intention, ev: number) => reglageSituation(id, { evScene: ev, film: c, push: 0, intentions: [], mainLevee: true, mode: 'A' });
+  it('chaque effet a son texte, sa méthode et ses réglages', () => {
+    expect(EFFETS).toHaveLength(7);
+    for (const x of EFFETS) {
+      expect(x.comment).toBeTruthy();
+      expect(x.etapes!.length, x.id).toBeGreaterThanOrEqual(4);
+      expect(astuce(x.id)).toBe(x.comment);
+      for (const ev of [-2, 1, 5]) expect(reglage(x.id, ev).reglage, `${x.id} ${ev}`).toMatch(/^f\/[\d.]+ · (1\/\d+|1|B [\d,]+ s)$/);
+    }
+  });
+  it('phares et manège : pose de quelques secondes sur trépied', () => {
+    expect(reglage('lpPhares', 3)).toEqual(reglageSituation('trainees', { evScene: 3, film: c, push: 0, intentions: [], mainLevee: true, mode: 'A' }));
+    const m = calculer({ evScene: 4, film: c, push: 0, intentions: ['lpManege'], mainLevee: false, mode: 'B' });
+    expect(m.couple.pose!.mesuree).toBeGreaterThan(2);
+    expect(m.couple.pose!.mesuree).toBeLessThan(8);
+    expect(s(m, 'cinestill800t', 'lpManege', false).grave).toBe(false);
+  });
+  it('décor éclairé : un cran plus ouvert, plus de temps', () => {
+    const lp = (i: Intention) => calculer({ evScene: -2, film: c, push: 0, intentions: [i], mainLevee: false, mode: 'B' }).couple;
+    expect([lp('lightpainting').ouverture.n, lp('lpDecor').ouverture.n]).toEqual([16, 11]);
+    expect([lp('lightpainting').pose!.corrigee, lp('lpDecor').pose!.corrigee]).toEqual([10, 15]);
+  });
+  it('lumières qui dansent : 1/2 s à 1 s, à la main, sans alerte de bougé', () => {
+    const d = reglage('lpDanse', 5);
+    expect(d.trepied).toBe(false);
+    expect(d.reglage).toMatch(/ · (1\/2|1)$/);
+    const r = calculer({ evScene: 5, film: c, push: 0, intentions: ['lpDanse'], mainLevee: true, mode: 'M' });
+    expect(r.avertissements.map((a) => a.code)).not.toContain('bouge');
+    expect(s(r, 'cinestill800t', 'lpDanse').grave).toBe(false);
+    expect(s(calc('cinestill800t', 12, 'lpDanse'), 'cinestill800t', 'lpDanse').texte).toContain('ND');
+  });
+});
+
 describe('situations « Nuit et lumière », CineStill 800T', () => {
   const c = film('cinestill800t');
   const reglage = (id: Intention, ev: number, f = c) => reglageSituation(id, { evScene: ev, film: f, push: 0, intentions: [], mainLevee: true, mode: 'M' }).reglage;
@@ -187,7 +222,7 @@ describe('situations « Nuit et lumière », CineStill 800T', () => {
       expect(x.comment).toBeTruthy();
       expect(reglage(x.id, ev, f), `${f.id} ${x.id}`).toMatch(/^f\/[\d.]+ · (1\/\d+|1|B [\d,]+ s|B \d+ min.*)$/);
     }
-    for (const f of FILMS) expect([...materielNuit(f, f.iso), ...surPlace(f), ...astucesLightpainting(f)].join(' ')).not.toMatch(/undefined|false|null/);
+    for (const f of FILMS) expect([...materielNuit(f, f.iso), ...surPlace(f), ...astucesLightpainting(f, true), ...astucesLightpainting(f, false)].join(' ')).not.toMatch(/undefined|false|null/);
     expect(materielNuit(film('gold200'), 200).join(' ')).toContain('lent pour la nuit');
     expect(materielNuit(c, 800).join(' ')).not.toContain('lent pour la nuit');
   });
