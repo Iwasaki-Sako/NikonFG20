@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Mode } from './compensation';
 import { calculer, formatVitesse, type Intention } from './exposure';
 import { FILMS } from './films';
+import { avisIso } from './iso';
 import { correctionNeons, estNuit } from './nuit';
+import { departIdee, IDEES, preparation, surPlace } from './shooting';
 import { PRESETS_IL } from './presets';
 import { astuce, CHOIX_NUIT, synthese } from './synthese';
 
@@ -20,9 +22,12 @@ describe('néons', () => {
     expect(r.equivalences.some((c) => c.ouverture.n === 4 && c.vitesse?.label === '1/125')).toBe(true);
   });
   it('plus la rue est sombre, plus on retient l’exposition, 2 IL au maximum', () => {
-    expect([10, 9, 8, 7, 6, 5, 2].map(correctionNeons)).toEqual([0, 0, 0, -1, -2, -2, -2]);
+    expect([10, 9, 8, 7, 6, 5, 2].map((il) => correctionNeons(il))).toEqual([0, 0, 0, -1, -2, -2, -2]);
     expect(calc('hp5', 7, 'neons', { mode: 'A' }).geste).toEqual({ type: 'bague', iso: 800 });
-    expect(calc('hp5', 6, 'neons', { mode: 'A' }).geste).toEqual({ type: 'bague', iso: 1600 });
+    // un négatif sous-exposé devient boueux : un cran au maximum ; la 800T, jamais
+    expect(calc('hp5', 5, 'neons', { mode: 'A' }).geste).toEqual({ type: 'bague', iso: 800 });
+    expect(calc('velvia50', 5, 'neons', { mode: 'A' }).geste).toEqual({ type: 'bague', iso: 200 });
+    expect(calc('cinestill800t', 5, 'neons', { mode: 'A' }).geste.type).toBe('aucun');
     expect(calc('hp5', 9, 'neons', { mode: 'A' }).geste.type).toBe('aucun');
   });
   it('trépied : ouverture plus fermée, vitesse plus lente', () => {
@@ -95,4 +100,43 @@ it('toutes les combinaisons de nuit donnent des textes lisibles', () => {
     // la nuit, pas de compensation « contre-jour »
     expect(x.action?.type).not.toBe('compensation');
   }
+});
+
+describe('CineStill 800T', () => {
+  const c = film('cinestill800t');
+  it('ISO : 500 bien toléré, 1600 et 3200 poussés, au-delà déconseillé', () => {
+    expect(avisIso(c, 800).niveau).toBe('ok');
+    expect(avisIso(c, 500).message).toContain('bien tolérée');
+    expect(avisIso(c, 1600).message).toContain('push +1');
+    expect(avisIso(c, 3200).message).toContain('push +2');
+  });
+  it('la nuit : pas de filtre, halos ; le jour : filtre 85B', () => {
+    const nuit = calc('cinestill800t', 7, 'neons');
+    expect(nuit.conseils.join(' ')).toContain('Aucun filtre la nuit');
+    expect(nuit.conseils.join(' ')).toContain('Halos rouges');
+    expect(nuit.conseils.join(' ')).not.toContain('équilibré pour la lumière du jour');
+    const jour = calculer({ evScene: 15, film: c, push: 0, intentions: [], mainLevee: true });
+    expect(jour.conseils.join(' ')).toContain('85B');
+    expect(s(nuit, 'cinestill800t', 'neons').texte).toContain('Halos rouges');
+  });
+  it('pose longue corrigée, et signalée comme approximative', () => {
+    const r = calc('cinestill800t', 4, 'trainees', { main: false });
+    expect(r.couple.pose!.corrigee).toBeCloseTo(Math.pow(r.couple.pose!.mesuree, 1.3), 3);
+    expect(r.conseils.join(' ')).toContain('pas du fabricant');
+  });
+});
+
+describe('guide du shooting néons', () => {
+  it('portrait : f/2.8 à 1/60 avec la 800T, f/1.8 avec un film 400', () => {
+    expect(departIdee(IDEES[0], film('cinestill800t'), 800, 'A')).toEqual({ reglage: 'f/2.8 · 1/60', trepied: false });
+    expect(departIdee(IDEES[0], film('hp5'), 400, 'A').reglage).toBe('f/1.8 · 1/60');
+  });
+  it('chaque film a des points de départ et des textes complets', () => {
+    for (const f of FILMS) for (const mode of ['A', 'M'] as const) for (const i of IDEES) {
+      expect(departIdee(i, f, f.iso, mode).reglage, `${f.id} ${i.titre}`).toMatch(/^f\/[\d.]+ · (1\/\d+|1|B [\d,]+ s|B \d+ min.*)$/);
+      expect([...preparation(f, f.iso), ...surPlace(f)].join(' ')).not.toMatch(/undefined|false|null/);
+    }
+    expect(preparation(film('gold200'), 200).join(' ')).toContain('lent pour la nuit');
+    expect(preparation(film('cinestill800t'), 800).join(' ')).not.toContain('lent pour la nuit');
+  });
 });

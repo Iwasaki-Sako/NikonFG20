@@ -4,9 +4,9 @@ import type { Lumiere } from './presets';
 /** Exposition qui garde la couleur des enseignes sans perdre la rue : néons 9 à 10 IL, rues éclairées 7 à 8. */
 const IL_NEONS = 8;
 
-/** Correction (0 à −2 IL) pour que les néons ne soient pas délavés quand la mesure suit la rue sombre. */
-export function correctionNeons(evScene: number): number {
-  return -Math.min(2, Math.max(0, Math.round(IL_NEONS - evScene))) || 0;
+/** Correction (0 à −`max` IL) pour que les néons ne soient pas délavés quand la mesure suit la rue sombre. */
+export function correctionNeons(evScene: number, max = 2): number {
+  return -Math.min(max, Math.max(0, Math.round(IL_NEONS - evScene))) || 0;
 }
 
 export const LUMIERES_NUIT: Lumiere[] = ['neons', 'rueVive', 'rue'];

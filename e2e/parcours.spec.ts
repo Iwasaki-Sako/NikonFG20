@@ -358,7 +358,7 @@ test('nuit : reconnue dans la photo, néons, mouvement, traînées', async ({ pa
   const chips = page.getByRole('group', { name: 'Résultat souhaité' });
   await importer(page, await jpeg(page, true, 1200, 'nuit'));
   await expect(bouton(page, 'Nuit', true)).toHaveAttribute('aria-pressed', 'true');
-  await expect(chips.getByRole('button')).toHaveText(['Équilibré', 'Néons', 'Tout net', 'Filé', 'Traînées', 'Mouvement', 'Fond flou']);
+  await expect(chips.getByRole('button')).toHaveText(['Équilibré', 'Néons', 'Tout net', 'Filé', 'Traînées', 'Mouvement', 'Portrait']);
   // toujours deux rangées, comme le jour
   expect((await chips.boundingBox())!.height).toBeLessThan(110);
   await sansDebord(page);
@@ -394,6 +394,39 @@ test('nuit : reconnue dans la photo, néons, mouvement, traînées', async ({ pa
   await expect(bouton(page, 'Nuit', true)).toHaveAttribute('aria-pressed', 'false');
   await bouton(page, 'Retour aux vues de l’album').click();
   await expect(page.locator('.entry')).toContainText('Traînées de lumière');
+});
+
+test('CineStill 800T et guide du shooting néons', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Néons', /CineStill 800T/);
+  const n = page.viewportSize()!.width;
+  await expect(page.getByText('CineStill 800T · ISO 800')).toBeVisible();
+  await page.screenshot({ path: `test-results/guide-photo-${n}.png` });
+  await bouton(page, /Shooting de nuit avec néons/).click();
+  const guide = page.getByRole('dialog');
+  await expect(guide.locator('.idee')).toHaveCount(6);
+  await expect(guide.locator('.idee').first()).toContainText(/f\/[\d.]+ · 1\/60/);
+  await expect(guide).toContainText('Aucun filtre la nuit');
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/guide-${n}.png` });
+  await page.goBack();
+  await expect(guide).toHaveCount(0);
+  await importer(page, await jpeg(page));
+  await bouton(page, /^Nuit, rue animée/).click();
+  // plié : par les conseils ; déplié : la carte est dans la colonne
+  if (!estDeplie(page)) await bouton(page, /Pour une plus belle photo/).click();
+  await bouton(page, /Guide du shooting néons/).click();
+  await expect(guide).toContainText('Touchez une idée');
+  await bouton(page, /Portrait à la lueur/).click();
+  await expect(guide).toHaveCount(0);
+  await expect(bouton(page, 'Portrait', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/2.8');
+  await page.screenshot({ path: `test-results/guide-applique-${n}.png` });
+  if (!estDeplie(page)) await bouton(page, /Pour une plus belle photo/).click();
+  await bouton(page, /Guide du shooting néons/).click();
+  await bouton(page, /Traînées de phares/).click();
+  await expect(bouton(page, 'Trépied', true).first()).toHaveAttribute('aria-pressed', 'true');
+  await sansDebord(page);
 });
 
 test('un album se supprime depuis l’accueil, avec confirmation', async ({ page }) => {

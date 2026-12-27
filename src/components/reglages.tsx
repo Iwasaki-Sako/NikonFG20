@@ -2,6 +2,7 @@ import { texteGeste, type Compensation, type Mode } from '../domain/compensation
 import { formatIL, formatVitesse, type Resultat } from '../domain/exposure';
 import { conseilFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
+import { departIdee, IDEES, preparation, surPlace } from '../domain/shooting';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso, useScene } from '../store';
 import { usePellicule } from './carnet';
@@ -110,12 +111,22 @@ export function Astuce() {
 export function Conseils({ r }: { r: Resultat }) {
   const film = useFilm();
   const scene = useScene();
-  const { intentions, nuit } = useApp();
+  const { intentions, nuit, ouvrirFeuille } = useApp();
   const b = r.biais.total;
   const duFilm = conseilFilm(film, r.mode);
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
   return (
     <div className="col conseils">
+      {nuit && (
+        <button type="button" className="astuce" onClick={() => ouvrirFeuille('guide')}>
+          <Icon name="lune" size={22} color="var(--accent-hover)" />
+          <span>
+            <b>Guide du shooting néons</b>
+            {IDEES.length} photos à faire, matériel et astuces
+          </span>
+          <Icon name="next" size={18} />
+        </button>
+      )}
       <div className="card">
         <h3>Pour une plus belle photo</h3>
         <p>{astuce(intentions[0], nuit)}</p>
@@ -154,6 +165,59 @@ export function Conseils({ r }: { r: Resultat }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Shooting de nuit : avant la photo, des points de départ ; dans les réglages, chaque idée s'applique d'un toucher. */
+export function GuideNeons({ applicable }: { applicable?: boolean }) {
+  const film = useFilm();
+  const iso = useIso();
+  const { mode, choisirIntention, setMainLevee, retour } = useApp();
+  const liste = (titre: string, points: string[]) => (
+    <div className="card">
+      <h3>{titre}</h3>
+      <ul>{points.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+  );
+  return (
+    <div className="col conseils guide">
+      <p className="muted">
+        {applicable ? 'Touchez une idée pour l’appliquer à votre photo.' : `Points de départ pour ${film.nom} à ISO ${iso}. La photo de la scène les affinera.`}
+      </p>
+      <div className="idees">
+        {IDEES.map((i) => {
+          const d = departIdee(i, film, iso, mode);
+          const texte = (
+            <>
+              <b>{i.titre}</b>
+              <span>{i.comment}</span>
+              <span className="depart">
+                {!applicable && <span className="mono">{d.reglage}</span>}
+                {d.trepied && <span className="muted">Trépied</span>}
+              </span>
+            </>
+          );
+          return applicable ? (
+            <button
+              key={i.titre}
+              type="button"
+              className="idee"
+              onClick={() => {
+                choisirIntention(i.intention);
+                setMainLevee(i.mainLevee);
+                retour();
+              }}
+            >
+              {texte}
+            </button>
+          ) : (
+            <div key={i.titre} className="idee">{texte}</div>
+          );
+        })}
+      </div>
+      {liste('Avant de partir', preparation(film, iso))}
+      {liste('Sur place', surPlace(film))}
     </div>
   );
 }

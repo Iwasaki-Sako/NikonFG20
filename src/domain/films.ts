@@ -32,6 +32,14 @@ export interface Film {
   /** à la place du conseil en mode A, où le biais du film n'est pas ajouté */
   conseilA?: string;
   personnalise?: boolean;
+  /** équilibré pour les lampes (3200 K) : bleu en plein jour sans filtre 85B */
+  tungstene?: boolean;
+  /** pas de couche anti-halo : lueur rouge autour des lumières vives */
+  halos?: boolean;
+  /** correction maximale pour les néons, en IL (2 en diapo, 1 en négatif par défaut) */
+  neonsMax?: number;
+  /** correction de pose longue issue d'essais d'utilisateurs, pas du fabricant */
+  reciprociteApprox?: boolean;
 }
 
 export const FILMS: Film[] = catalogue as Film[];

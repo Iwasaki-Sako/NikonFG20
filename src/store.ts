@@ -12,7 +12,7 @@ import { glisser } from './lib/glisse';
 import type { PhotoAnalysee } from './lib/image';
 
 export type Etape = 'albums' | 'nom' | 'film' | 'album' | 'photo' | 'reglages';
-export type Feuille = '' | 'iso' | 'conseils' | 'lumiere' | 'image' | 'vue' | 'renommer';
+export type Feuille = '' | 'iso' | 'conseils' | 'lumiere' | 'image' | 'vue' | 'renommer' | 'guide';
 
 interface Etat {
   etape: Etape;
@@ -119,7 +119,9 @@ export const useApp = create<Etat>()(
         window.scrollTo(0, 0);
       },
       ouvrirFeuille: (feuille) => {
-        history.pushState({ etape: get().etape, feuille, prof: profondeur() + 1 } satisfies EtatHistorique, '');
+        // d'une feuille à l'autre : le retour ferme tout d'un coup
+        if (get().feuille) history.replaceState({ etape: get().etape, feuille, prof: profondeur() } satisfies EtatHistorique, '');
+        else history.pushState({ etape: get().etape, feuille, prof: profondeur() + 1 } satisfies EtatHistorique, '');
         set({ feuille });
       },
       retour: () => {

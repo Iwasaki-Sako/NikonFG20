@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { creerAlbum, exporterTableau, FicheVue, ListeVues, nomAlbum, noterVue, restaurerFichier, sauvegarder, supprimerAlbum, useLive, usePellicule } from './components/carnet';
 import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
-import { Astuce, Conseils, Reglage } from './components/reglages';
+import { Astuce, Conseils, GuideNeons, Reglage } from './components/reglages';
 import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
 import type { Film } from './domain/films';
@@ -240,7 +240,7 @@ function Renommer({ p }: { p: Pellicule }) {
 // ---------- 4. Prendre la photo ----------
 
 export function Photo() {
-  const { aller, feuille } = useApp();
+  const { aller, feuille, ouvrirFeuille } = useApp();
   const { busy, traiter } = useImport();
   const ok = () => aller('reglages');
   return (
@@ -251,7 +251,16 @@ export function Photo() {
           <Icon name="camera" size={48} sw={1.4} />
           <span>{busy ? 'Lecture de la photo…' : 'Prendre une photo'}</span>
         </FileButton>
+        <button type="button" className="astuce" onClick={() => ouvrirFeuille('guide')}>
+          <Icon name="lune" size={22} color="var(--accent-hover)" />
+          <span>
+            <b>Shooting de nuit avec néons</b>
+            Idées, matériel et réglages de départ
+          </span>
+          <Icon name="next" size={18} />
+        </button>
       </div>
+      {feuille === 'guide' && <Panneau titre="Shooting néons"><GuideNeons /></Panneau>}
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
     </main>
   );
@@ -337,6 +346,7 @@ export function Reglages() {
         )}
       </div>
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
+      {feuille === 'guide' && <Panneau titre="Shooting néons"><GuideNeons applicable /></Panneau>}
       {feuille === 'conseils' && r && <Panneau titre="Conseils"><Conseils r={r} /></Panneau>}
       {feuille === 'lumiere' && <Panneau titre="Lumière sur place"><ChoixLumiere apres={retour} /></Panneau>}
       {feuille === 'image' && <Panneau titre="Photo"><PhotoEnGrand /></Panneau>}

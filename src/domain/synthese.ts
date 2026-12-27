@@ -29,7 +29,7 @@ export const CHOIX_INTENTION: { id: Intention | null; nom: string }[] = [
   { id: 'silhouette', nom: 'Silhouette' },
 ];
 
-/** La nuit : « Figer », « Ombres » et « Silhouette » laissent la place aux effets de lumière. */
+/** La nuit : « Fond flou », « Figer », « Ombres » et « Silhouette » laissent la place aux effets de lumière. */
 export const CHOIX_NUIT: { id: Intention | null; nom: string }[] = [
   { id: null, nom: 'Équilibré' },
   { id: 'neons', nom: 'Néons' },
@@ -37,7 +37,7 @@ export const CHOIX_NUIT: { id: Intention | null; nom: string }[] = [
   { id: 'file', nom: 'Filé' },
   { id: 'trainees', nom: 'Traînées' },
   { id: 'mouvement', nom: 'Mouvement' },
-  { id: 'fondFlou', nom: 'Fond flou' },
+  { id: 'portrait', nom: 'Portrait' },
 ];
 
 const ASTUCES_NUIT: Partial<Record<Intention, string>> = {
@@ -46,7 +46,7 @@ const ASTUCES_NUIT: Partial<Record<Intention, string>> = {
   file: 'Suivez un vélo ou une voiture : les néons deviennent des traits.',
   trainees: 'Ouvrez juste avant le passage des voitures, fermez après.',
   mouvement: 'Une personne immobile, nette parmi des passants flous.',
-  fondFlou: 'Des lumières loin derrière le sujet deviennent des ronds.',
+  portrait: 'Visage à moins d’un mètre de l’enseigne, tourné vers elle.',
 };
 
 const ASTUCES: Partial<Record<Intention, string>> = {
@@ -70,6 +70,7 @@ const RESUMES: Partial<Record<Intention, string>> = {
   ombres: 'Le film reçoit un peu plus de lumière.',
   silhouette: 'Exposé pour le ciel : le sujet sera noir.',
   neons: 'Couleurs des enseignes gardées, ciel bien noir.',
+  portrait: 'Visage net, lumières du fond en ronds.',
   mouvement: 'Le décor reste net, ce qui bouge devient flou.',
   trainees: 'Les phares laissent des lignes de lumière.',
 };
@@ -164,6 +165,8 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
       ? couple.ouverture.n <= 2.8
         ? 'Le sujet se détache sur un fond flou.'
         : 'Flou limité : le FG-20 est déjà à sa vitesse maximale.'
-      : ((c.intention && RESUMES[c.intention]) ?? 'Bon compromis entre netteté et vitesse.');
+      : c.intention === 'neons' && c.film.halos
+        ? 'Halos rouges autour des néons, ciel bien noir.'
+        : ((c.intention && RESUMES[c.intention]) ?? 'Bon compromis entre netteté et vitesse.');
   return { grave: false, texte: base + reste };
 }

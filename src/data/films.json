@@ -117,6 +117,26 @@
     "conseilA": "Aime la lumière : une compensation de +1 IL lui va bien, surtout pour des peaux douces."
   },
   {
+    "id": "cinestill800t",
+    "nom": "CineStill 800T",
+    "iso": 800,
+    "type": "couleur",
+    "caractere": "Film de nuit, halos rouges autour des néons",
+    "latitude": "ISO 400 à 800 sans pousser",
+    "biaisIL": 0.3333,
+    "reciprocite": {
+      "exposant": 1.3
+    },
+    "reciprociteApprox": true,
+    "pushMax": 2,
+    "toleranceSousExpo": 0.4,
+    "tungstene": true,
+    "halos": true,
+    "neonsMax": 0,
+    "conseil": "Faite pour la nuit et les néons. Sous-exposée, elle devient vite granuleuse : en cas de doute, ouvrez d’un cran.",
+    "conseilA": "Faite pour la nuit et les néons. Sous-exposée, elle devient vite granuleuse : en mode A, choisir ISO 500 pour tout l’album donne une marge."
+  },
+  {
     "id": "gold200",
     "nom": "Kodak Gold 200",
     "iso": 200,

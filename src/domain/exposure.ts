@@ -53,7 +53,8 @@ export type Intention =
   | 'grain'
   | 'neons'
   | 'mouvement'
-  | 'trainees';
+  | 'trainees'
+  | 'portrait';
 
 export const LIBELLES_INTENTION: Record<Intention, string> = {
   fondFlou: 'Fond flou',
@@ -67,6 +68,7 @@ export const LIBELLES_INTENTION: Record<Intention, string> = {
   neons: 'Néons',
   mouvement: 'Mouvement flou',
   trainees: 'Traînées de lumière',
+  portrait: 'Portrait de nuit',
 };
 
 export const ORDRE_INTENTIONS: Intention[] = [
@@ -81,10 +83,11 @@ export const ORDRE_INTENTIONS: Intention[] = [
   'neons',
   'mouvement',
   'trainees',
+  'portrait',
 ];
 
-type Strategie = 'fondFlou' | 'toutNet' | 'figer' | 'file' | 'neons' | 'mouvement' | 'trainees' | 'aucune';
-const PRIORITE: Strategie[] = ['trainees', 'mouvement', 'neons', 'figer', 'file', 'fondFlou', 'toutNet'];
+type Strategie = 'fondFlou' | 'toutNet' | 'figer' | 'file' | 'neons' | 'mouvement' | 'trainees' | 'portrait' | 'aucune';
+const PRIORITE: Strategie[] = ['trainees', 'mouvement', 'neons', 'portrait', 'figer', 'file', 'fondFlou', 'toutNet'];
 
 export function strategiePrincipale(intentions: Intention[]): Strategie {
   for (const s of PRIORITE) if (intentions.includes(s as Intention)) return s;
@@ -117,7 +120,7 @@ export function calculerBiais(film: Film, intentions: Intention[], appliquerBiai
     ombres: intentions.includes('ombres') ? (film.type === 'diapo' ? 1 / 3 : 2 / 3) : 0,
     silhouette: intentions.includes('silhouette') ? -2 : 0,
     compensation: intentions.includes('silhouette') ? 0 : compensation,
-    neons: intentions.includes('neons') ? correctionNeons(evScene) : 0,
+    neons: intentions.includes('neons') ? correctionNeons(evScene, film.neonsMax ?? (film.type === 'diapo' ? 2 : 1)) : 0,
   };
   return { ...b, total: b.film + b.ombres + b.silhouette + b.compensation + b.neons };
 }
@@ -291,6 +294,13 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
       const o = tous.filter((x) => x.av <= max && c(x).tv >= (mainLevee ? tvMin : 2)).pop();
       if (o && c(o).tv <= TV_MAX) return { ouverture: o };
       return { ouverture: o ? plusOuverteDansPlage() : mainLevee ? tous[0] : parN(5.6) };
+    }
+
+    case 'portrait': {
+      // f/2.8 plutôt que f/1.8 : la zone nette est déjà mince à un mètre
+      const o = parN(2.8);
+      if (c(o).tv > TV_MAX) return { ouverture: plusOuverteDansPlage() };
+      return { ouverture: c(o).tv >= (mainLevee ? tvMin : 5) ? o : tous[0] };
     }
 
     case 'mouvement': {
@@ -582,8 +592,12 @@ export function calculer(e: Entree): Resultat {
     if (strategie === 'mouvement' || strategie === 'trainees' || (!mainLevee && couple.tv < tvMain)) {
       conseils.push('Sur trépied, déclenchez avec un déclencheur souple. Jusqu’à 1 s, le retardateur convient aussi.');
     }
-    if (film.type !== 'nb') conseils.push('Ce film est équilibré pour la lumière du jour : les lampadaires virent à l’orange ou au vert. C’est souvent ce qui fait l’ambiance.');
+    if (film.halos) conseils.push('Halos rouges autour des lumières vives : placez les enseignes sur un fond noir pour les montrer, ou hors du cadre pour les éviter.');
+    if (film.tungstene) conseils.push('Aucun filtre la nuit : ce film est équilibré pour les lampes, les blancs restent neutres et l’ambiance bleutée.');
+    else if (film.type !== 'nb') conseils.push('Ce film est équilibré pour la lumière du jour : les lampadaires virent à l’orange ou au vert. C’est souvent ce qui fait l’ambiance.');
   }
+  if (!e.nuit && film.tungstene) conseils.push('En plein jour, ce film vire au bleu : vissez un filtre ambre 85B et choisissez-le dans « Filtre », ou gardez le bleu pour l’effet.');
+  if (couple.etat === 'poseB' && film.reciprociteApprox) conseils.push('Pose longue : la correction de ce film vient d’essais de photographes, pas du fabricant. Doublez avec une pose deux fois plus longue.');
   if (!e.nuit && (e.contraste === 'fort' || intentions.includes('silhouette') || intentions.includes('ciel'))) {
     conseils.push(
       auto
@@ -667,6 +681,8 @@ function expliquer(s: Strategie, c: Couple, note: string | undefined, mainLevee:
       return `${v} laisse le mouvement filer ; ${o} compense la lumière.`;
     case 'neons':
       return `Exposé pour les enseignes : leurs couleurs restent denses et le ciel reste noir. ${v} à ${o}.`;
+    case 'portrait':
+      return `${o} détache le visage et change les lumières du fond en ronds ; ${v} garde le sujet net.`;
     case 'mouvement':
       return `${v} rend flou ce qui bouge et laisse le décor net ; ${o} compense la lumière.`;
     case 'trainees':

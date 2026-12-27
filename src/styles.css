@@ -211,6 +211,15 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .synthese p.grave { color: var(--warn-text); }
 .synthese .btn { flex-shrink: 0; padding: 0 12px; font-size: 13px; }
 .btn.alerte { border-color: var(--warn); background: var(--warn-surface); color: var(--warn-text); }
+.sources .astuce { width: min(100%, 520px); justify-self: center; }
+.idees { display: grid; gap: 8px; }
+.idee { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1.5px solid var(--border); border-radius: 14px; background: transparent; text-align: left; font-size: 13px; line-height: 1.4; }
+.idee b { font-size: 15px; font-weight: 600; }
+.idee > span { color: var(--text-2); }
+.idee .depart { display: flex; gap: 12px; align-items: baseline; }
+.idee .depart:empty { display: none; }
+.idee .depart .mono { font-size: 15px; font-weight: 700; color: var(--accent-hover); }
+.guide ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.4; }
 .conseils { gap: 10px; }
 .conseils h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--accent-hover); }
 .conseils p { margin: 0; font-size: 14px; }

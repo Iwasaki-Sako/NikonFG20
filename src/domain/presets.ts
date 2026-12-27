@@ -38,4 +38,6 @@ export const FILTRES: Filtre[] = [
   { id: 'orange', nom: 'Orange ×4', facteur: 4 },
   { id: 'vert', nom: 'Vert ×2', facteur: 2 },
   { id: 'rouge', nom: 'Rouge ×8', facteur: 8 },
+  // jour sur un film tungstène : 2/3 IL
+  { id: '85b', nom: 'Ambre 85B', facteur: 1.6 },
 ];
