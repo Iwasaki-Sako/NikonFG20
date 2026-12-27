@@ -24,11 +24,13 @@ describe('synthèse sous les réglages', () => {
   });
   it('bougé : ouvrir d’abord, puis ISO, puis trépied', () => {
     expect(s('hp5', 8, { impose: { type: 'ouverture', n: 8 } }).action?.type).toBe('ouverture');
-    expect(s('hp5', 4).action).toMatchObject({ type: 'iso', iso: 800 });
+    expect(s('hp5', 5).action).toMatchObject({ type: 'iso', iso: 800 });
+    // très sombre : un cran d'ISO ne suffirait pas
+    expect(s('hp5', 0).action?.type).toBe('trepied');
     // pellicule entamée : on ne pousse plus
-    expect(s('hp5', 4, { nb: 3 }).action?.type).toBe('trepied');
+    expect(s('hp5', 5, { nb: 3 }).action?.type).toBe('trepied');
     // Metropolis : l'ISO peut changer, jamais au-delà de 400
-    expect(s('metropolis', 5, { nb: 3 }).action).toMatchObject({ type: 'iso', iso: 400 });
+    expect(s('metropolis', 6, { nb: 3 }).action).toMatchObject({ type: 'iso', iso: 400 });
     expect(s('metropolis', 4, { iso: 400 }).action?.type).toBe('trepied');
   });
   it('suivre le bouton améliore toujours la situation', () => {
@@ -37,7 +39,7 @@ describe('synthèse sous les réglages', () => {
     expect(s('hp5', 8, { impose: { type: 'ouverture', n: x.action.n } }).grave).toBe(false);
   });
   it('toutes les combinaisons donnent un texte lisible', () => {
-    for (const f of FILMS) for (const ev of [-2, ...Object.values(PRESETS_IL)]) for (const { id } of CHOIX_INTENTION) for (const main of [true, false]) {
+    for (const f of FILMS) for (const ev of [-2, ...Object.values(PRESETS_IL)]) for (const id of CHOIX_INTENTION.map((x) => x.id).filter((x) => x !== 'nuit')) for (const main of [true, false]) {
       const x = s(f.id, ev, { i: id ?? undefined, main });
       expect(x.texte, `${f.id} ${ev} ${id}`).not.toMatch(/undefined|NaN|null/);
       expect(x.texte.length).toBeLessThan(110);

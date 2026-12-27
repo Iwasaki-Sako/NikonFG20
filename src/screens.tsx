@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { creerAlbum, exporterTableau, FicheVue, ListeVues, nomAlbum, noterVue, restaurerFichier, sauvegarder, supprimerAlbum, useLive, usePellicule } from './components/carnet';
+import { BoutonIris } from './components/iris';
 import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
-import { Astuce, Conseils, GuideNeons, Reglage } from './components/reglages';
+import { Astuce, Conseils, Reglage } from './components/reglages';
 import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
 import type { Film } from './domain/films';
+import { deNuit } from './domain/nuit';
 import { FILTRES, lumiereCourte } from './domain/presets';
 import { formatEV, tousLesFilms, useApp, useFilm, useIso, useResultat, useScene } from './store';
 
@@ -240,27 +242,15 @@ function Renommer({ p }: { p: Pellicule }) {
 // ---------- 4. Prendre la photo ----------
 
 export function Photo() {
-  const { aller, feuille, ouvrirFeuille } = useApp();
+  const { aller, feuille } = useApp();
   const { busy, traiter } = useImport();
   const ok = () => aller('reglages');
   return (
     <main className="screen plein">
       <EnteteAlbum retour="Retour aux vues de l’album" />
       <div className="sources" aria-busy={busy}>
-        <FileButton capture className="source" label="Prendre une photo" onFile={(f) => !busy && traiter(f, ok)}>
-          <Icon name="camera" size={48} sw={1.4} />
-          <span>{busy ? 'Lecture de la photo…' : 'Prendre une photo'}</span>
-        </FileButton>
-        <button type="button" className="astuce" onClick={() => ouvrirFeuille('guide')}>
-          <Icon name="lune" size={22} color="var(--accent-hover)" />
-          <span>
-            <b>Shooting de nuit avec néons</b>
-            Idées, matériel et réglages de départ
-          </span>
-          <Icon name="next" size={18} />
-        </button>
+        <BoutonIris busy={busy} onFile={(f) => !busy && traiter(f, ok)} />
       </div>
-      {feuille === 'guide' && <Panneau titre="Shooting néons"><GuideNeons /></Panneau>}
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
     </main>
   );
@@ -272,7 +262,7 @@ export function Reglages() {
   const wide = useWide();
   const r = useResultat();
   const scene = useScene();
-  const { photo, lumiere, nuit, setNuit, filtreId, feuille, ouvrirFeuille, retour, retourAlbum } = useApp();
+  const { photo, lumiere, intentions, filtreId, feuille, ouvrirFeuille, retour, retourAlbum } = useApp();
   const { prochain } = usePellicule();
   const enCours = useRef(false);
   const filtre = FILTRES.find((f) => f.id === filtreId);
@@ -311,12 +301,6 @@ export function Reglages() {
                 {filtre && filtre.facteur > 1 ? ` · ${filtre.nom}` : ''}
               </button>
             )}
-            {scene && (
-              <button type="button" className="sur-photo nuit" aria-pressed={nuit} onClick={() => setNuit(!nuit)}>
-                <Icon name="lune" size={18} />
-                Nuit
-              </button>
-            )}
           </div>
           {r ? (
             <>
@@ -324,7 +308,9 @@ export function Reglages() {
               <ResultatSouhaite />
               {!wide && <Astuce />}
               <Reglage r={r} />
-              <button type="button" className="btn primary" onClick={noter}>Noter la vue {prochain}</button>
+              <div className="pied noter">
+                <button type="button" className="btn primary" onClick={noter}>Noter la vue {prochain}</button>
+              </div>
             </>
           ) : (
             <div className="col">
@@ -346,8 +332,7 @@ export function Reglages() {
         )}
       </div>
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
-      {feuille === 'guide' && <Panneau titre="Shooting néons"><GuideNeons applicable /></Panneau>}
-      {feuille === 'conseils' && r && <Panneau titre="Conseils"><Conseils r={r} /></Panneau>}
+      {feuille === 'conseils' && r && <Panneau titre={deNuit(intentions[0]) ? 'Nuit et lumière' : intentions[0] === 'lightpainting' ? 'Lightpainting' : 'Conseils'}><Conseils r={r} apres={retour} /></Panneau>}
       {feuille === 'lumiere' && <Panneau titre="Lumière sur place"><ChoixLumiere apres={retour} /></Panneau>}
       {feuille === 'image' && <Panneau titre="Photo"><PhotoEnGrand /></Panneau>}
     </main>

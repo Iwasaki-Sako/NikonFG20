@@ -23,8 +23,8 @@ export const LIBELLES_LUMIERE: Record<Lumiere, string> = {
   rue: 'Nuit, rue sombre',
 };
 
-/** Sur la photo, où le bouton « Nuit » est déjà affiché. */
-export const lumiereCourte = (l: Lumiere) => (l === 'auto' ? 'Lumière' : LIBELLES_LUMIERE[l].replace(/^Nuit, (.)/, (_, x: string) => x.toUpperCase()));
+/** Sur la photo. */
+export const lumiereCourte = (l: Lumiere) => (l === 'auto' ? 'Lumière' : LIBELLES_LUMIERE[l]);
 
 export interface Filtre {
   id: string;

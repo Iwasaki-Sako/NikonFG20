@@ -1,6 +1,6 @@
 // Moteur d'exposition — fonctions pures, sans DOM.
 import { ISO_MAX, TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
-import { correctionNeons } from './nuit';
+import { correctionNeons, deNuit } from './nuit';
 import { OBJECTIF, tvMainLevee, type Ouverture } from './lens';
 import { gesteCompensation, type Compensation, type Geste, type Mode } from './compensation';
 import { conseilFilm, correctionReciprocite, developpement, type Film } from './films';
@@ -54,7 +54,12 @@ export type Intention =
   | 'neons'
   | 'mouvement'
   | 'trainees'
-  | 'portrait';
+  | 'portrait'
+  | 'neonGros'
+  | 'ruelle'
+  | 'vitrine'
+  | 'reflets'
+  | 'lightpainting';
 
 export const LIBELLES_INTENTION: Record<Intention, string> = {
   fondFlou: 'Fond flou',
@@ -66,9 +71,14 @@ export const LIBELLES_INTENTION: Record<Intention, string> = {
   ciel: 'Ciel préservé',
   grain: 'Grain marqué',
   neons: 'Néons',
-  mouvement: 'Mouvement flou',
-  trainees: 'Traînées de lumière',
-  portrait: 'Portrait de nuit',
+  mouvement: 'Enseigne et passant flou',
+  trainees: 'Traînées de phares',
+  portrait: 'Portrait à la lueur',
+  neonGros: 'Néon en gros plan',
+  ruelle: 'Ruelle éclairée',
+  vitrine: 'Silhouette en vitrine',
+  reflets: 'Reflets',
+  lightpainting: 'Lightpainting',
 };
 
 export const ORDRE_INTENTIONS: Intention[] = [
@@ -84,12 +94,19 @@ export const ORDRE_INTENTIONS: Intention[] = [
   'mouvement',
   'trainees',
   'portrait',
+  'neonGros',
+  'ruelle',
+  'vitrine',
+  'reflets',
+  'lightpainting',
 ];
 
-type Strategie = 'fondFlou' | 'toutNet' | 'figer' | 'file' | 'neons' | 'mouvement' | 'trainees' | 'portrait' | 'aucune';
-const PRIORITE: Strategie[] = ['trainees', 'mouvement', 'neons', 'portrait', 'figer', 'file', 'fondFlou', 'toutNet'];
+type Strategie = 'fondFlou' | 'toutNet' | 'figer' | 'file' | 'neons' | 'mouvement' | 'trainees' | 'portrait' | 'neonGros' | 'ruelle' | 'lightpainting' | 'pose' | 'aucune';
+const PRIORITE: Strategie[] = ['lightpainting', 'trainees', 'mouvement', 'neonGros', 'ruelle', 'neons', 'portrait', 'figer', 'file', 'fondFlou', 'toutNet'];
 
 export function strategiePrincipale(intentions: Intention[]): Strategie {
+  // une vitrine et un reflet s'exposent comme une enseigne vue de loin
+  if (intentions.includes('vitrine') || intentions.includes('reflets')) return 'neons';
   for (const s of PRIORITE) if (intentions.includes(s as Intention)) return s;
   return 'aucune';
 }
@@ -114,13 +131,15 @@ export interface Biais {
 }
 
 export function calculerBiais(film: Film, intentions: Intention[], appliquerBiaisFilm = true, compensation = 0, evScene = Infinity): Biais {
+  // le trait dépend de la lampe : la lumière du lieu ne se corrige pas
+  if (intentions.includes('lightpainting')) return { total: 0, film: 0, ombres: 0, silhouette: 0, compensation: 0, neons: 0 };
   const b = {
     film: appliquerBiaisFilm ? film.biaisIL : 0,
     // une diapo surexposée perd ses hautes lumières : on ouvre moins
     ombres: intentions.includes('ombres') ? (film.type === 'diapo' ? 1 / 3 : 2 / 3) : 0,
     silhouette: intentions.includes('silhouette') ? -2 : 0,
     compensation: intentions.includes('silhouette') ? 0 : compensation,
-    neons: intentions.includes('neons') ? correctionNeons(evScene, film.neonsMax ?? (film.type === 'diapo' ? 2 : 1)) : 0,
+    neons: intentions.some((i) => i === 'neons' || i === 'vitrine' || i === 'reflets') ? correctionNeons(evScene, film.neonsMax ?? (film.type === 'diapo' ? 2 : 1)) : 0,
   };
   return { ...b, total: b.film + b.ombres + b.silhouette + b.compensation + b.neons };
 }
@@ -171,7 +190,8 @@ export interface Couple {
   ecartIL: number;
 }
 
-export function couplePourOuverture(o: Ouverture, ev: number, film: Film): Couple {
+/** `enB` : mode B, toute durée d'environ une seconde ou plus se compte à la main. */
+export function couplePourOuverture(o: Ouverture, ev: number, film: Film, enB = false): Couple {
   const tvIdeal = ev - o.av;
   const tv = arrondirCran(tvIdeal, film.type === 'diapo');
   if (tv > TV_MAX) {
@@ -185,7 +205,7 @@ export function couplePourOuverture(o: Ouverture, ev: number, film: Film): Coupl
       ecartIL: tvIdeal - TV_MAX,
     };
   }
-  if (tv < TV_MIN) {
+  if (tv < TV_MIN || (enB && tvIdeal < 0.5)) {
     const mesuree = Math.pow(2, -tvIdeal);
     return {
       ouverture: o,
@@ -227,6 +247,27 @@ export function couplePourVitesse(tv: number, ev: number, film: Film): Couple & 
     ecartIL: avIdeal - best.av,
     ecartOuvertureIL: avIdeal - best.av,
   };
+}
+
+/** Durées de dessin utiles, en secondes. */
+const DESSIN = { min: 5, max: 10 };
+
+/**
+ * Lightpainting : l'ouverture règle l'éclat du trait (f/5.6 à ISO 100, f/11 à ISO 400, f/16 à ISO 800),
+ * la durée laisse le temps de dessiner sans trop éclaircir le décor.
+ */
+export function coupleLightpainting(ev: number, isoEff: number, n?: number): Couple {
+  const tous = ouverturesTriees();
+  // durée qui garde le décor un cran sous la normale
+  const duree = (o: Ouverture) => Math.pow(2, o.av - ev) / 2;
+  const av = Math.min(8, Math.max(4, 5 + Math.log2(isoEff / 100)));
+  let o = tous.reduce((a, b) => (Math.abs(b.av - av) < Math.abs(a.av - av) - EPS ? b : a));
+  if (n) o = parN(n);
+  else if (duree(o) < DESSIN.min * 0.75) o = tous.find((x) => x.av > o.av && duree(x) >= DESSIN.min * 0.75) ?? tous[tous.length - 1];
+  const s = Math.round(Math.min(DESSIN.max, Math.max(DESSIN.min, duree(o))));
+  const tvIdeal = -Math.log2(s);
+  // écart du décor par rapport à une exposition normale
+  return { ouverture: o, tvIdeal, tv: Math.round(tvIdeal), vitesse: null, etat: 'poseB', pose: { mesuree: s, corrigee: s }, ecartIL: Math.log2(s) + ev - o.av };
 }
 
 const ouverturesTriees = () => [...OBJECTIF.ouvertures].sort((a, b) => a.av - b.av);
@@ -296,6 +337,26 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
       return { ouverture: o ? plusOuverteDansPlage() : mainLevee ? tous[0] : parN(5.6) };
     }
 
+    case 'neonGros': {
+      // f/4 puis f/2.8, au 1/250 ou au 1/500 si possible
+      const f4 = c(parN(4)).tv;
+      if (f4 > 9) return { ouverture: tous.find((o) => c(o).tv <= 9) ?? tous[tous.length - 1] };
+      if (f4 >= 8) return { ouverture: parN(4) };
+      return { ouverture: c(parN(2.8)).tv >= 6 ? parN(2.8) : tous[0] };
+    }
+
+    case 'ruelle': {
+      // f/1.8 ou f/2.8, au 1/60 ou au 1/125
+      if (c(parN(2.8)).tv > 7) return { ouverture: tous.find((o) => c(o).tv <= 7) ?? tous[tous.length - 1] };
+      return { ouverture: c(parN(2.8)).tv >= (mainLevee ? tvMin : 5) ? parN(2.8) : tous[0] };
+    }
+
+    case 'pose': {
+      // mode B : viser 4 s, assez long pour se compter sans erreur
+      const ecart = (o: Ouverture) => Math.abs(c(o).tvIdeal + 2);
+      return { ouverture: tous.reduce((a, b) => (ecart(b) < ecart(a) - EPS ? b : a)) };
+    }
+
     case 'portrait': {
       // f/2.8 plutôt que f/1.8 : la zone nette est déjà mince à un mètre
       const o = parN(2.8);
@@ -304,6 +365,9 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
     }
 
     case 'mouvement': {
+      // trépied : f/8 ou f/11, de 1/4 à 1 s
+      const k = mainLevee ? undefined : [parN(11), parN(8)].find((o) => c(o).tvIdeal > -0.5 && c(o).tvIdeal <= 2.5);
+      if (k) return { ouverture: k };
       const cible = mainLevee ? 4 : 2;
       return { ouverture: tous.reduce((a, b) => (Math.abs(c(b).tvIdeal - cible) < Math.abs(c(a).tvIdeal - cible) - EPS ? b : a)) };
     }
@@ -318,6 +382,7 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
       return { ouverture: tous.reduce((a, b) => (note(b) < note(a) - EPS ? b : a)) };
     }
 
+    case 'lightpainting': // calculé à part
     case 'aucune': {
       for (const n of [8, 5.6]) {
         const k = c(parN(n));
@@ -356,8 +421,6 @@ export interface Entree {
   /** A : on règle l'ouverture, le boîtier choisit la vitesse sans crans. M par défaut. */
   mode?: Mode;
   compensation?: Compensation;
-  /** scène de nuit : conseils adaptés */
-  nuit?: boolean;
 }
 
 export type NiveauAvert = 'info' | 'warn';
@@ -398,7 +461,7 @@ export function formatVitesse(c: Couple): string {
 }
 
 export function formatDuree(s: number): string {
-  if (s < 60) return `${s < 10 ? s.toFixed(1).replace('.', ',') : Math.round(s)} s`;
+  if (s < 60) return `${s < 10 ? s.toFixed(1).replace('.0', '').replace('.', ',') : Math.round(s)} s`;
   const m = Math.floor(s / 60);
   const r = Math.round(s % 60);
   return r ? `${m} min ${r} s` : `${m} min`;
@@ -425,6 +488,12 @@ export function isoSuperieur(film: Film, isoEff: number): { iso: number; pousse:
   return { iso, pousse: dev.type === 'pousse' ? dev.crans : 0 };
 }
 
+/** L'ISO supérieur donne-t-il vraiment 1/60 à pleine ouverture ? */
+export function isoSuffit(film: Film, isoEff: number, ev: number): boolean {
+  const s = isoSuperieur(film, isoEff);
+  return !!s && couplePourOuverture(ouverturesTriees()[0], ev + Math.log2(s.iso / isoEff), film).tv >= tvMainLevee(OBJECTIF.focale);
+}
+
 function pisteIso(film: Film, isoEff: number): string | null {
   const s = isoSuperieur(film, isoEff);
   if (!s) return null;
@@ -433,15 +502,25 @@ function pisteIso(film: Film, isoEff: number): string | null {
     : `réglez ISO ${s.iso}, développement normal`;
 }
 
+/** Un tube allumé reste vers 9 ou 10 IL, même si la rue photographiée autour est sombre. */
+const IL_TUBE = 9;
+
 export function calculer(e: Entree): Resultat {
   const { film, intentions, mainLevee } = e;
+  const evScene = strategiePrincipale(intentions) === 'neonGros' ? Math.max(e.evScene, IL_TUBE) : e.evScene;
   const isoEff = isoEffectif(film.iso, e.push);
   const auto = e.mode === 'A';
+  const enB = e.mode === 'B';
+  const nuit = intentions.some(deNuit);
   // en A, le boîtier suit sa mesure : pas de biais de film, et des corrections par crans entiers (bague ISO ou bouton)
-  const biais = calculerBiais(film, intentions, !auto && (e.appliquerBiaisFilm ?? true), e.compensation ?? 0, e.evScene);
+  const biais = calculerBiais(film, intentions, !auto && (e.appliquerBiaisFilm ?? true), e.compensation ?? 0, evScene);
   if (auto) biais.total = Math.round(biais.total) || 0;
-  const ev = evCible(e.evScene, isoEff, biais.total, e.facteurFiltre ?? 1);
-  const strategie = strategiePrincipale(intentions);
+  const ev = evCible(evScene, isoEff, biais.total, e.facteurFiltre ?? 1);
+  const voulue = strategiePrincipale(intentions);
+  // en B, seules les traînées et le lightpainting ont leur propre recette
+  const strategie: Strategie = enB && voulue !== 'trainees' && voulue !== 'lightpainting' ? 'pose' : voulue;
+  const peint = strategie === 'lightpainting';
+  const enPose = (o: Ouverture) => couplePourOuverture(o, ev, film, enB);
   let choix = choisir(strategie, ev, film, mainLevee, e.paysageLointain ?? false);
   if (auto && biais.compensation && (strategie === 'aucune' || strategie === 'toutNet')) {
     // comme sur le boîtier : compenser change la vitesse, pas l'ouverture, tant que la main levée le permet
@@ -449,12 +528,12 @@ export function calculer(e: Entree): Resultat {
     const k = couplePourOuverture(avant.ouverture, ev, film);
     if (k.etat === 'ok' && (!mainLevee || k.tv >= tvMainLevee(OBJECTIF.focale))) choix = avant;
   }
-  const recommande = couplePourOuverture(choix.ouverture, ev, film);
+  const recommande = peint ? coupleLightpainting(ev, isoEff) : enPose(choix.ouverture);
   const impose = e.impose ?? null;
 
   let couple: Couple = recommande;
   let ecartOuverture = 0;
-  if (impose?.type === 'ouverture') couple = couplePourOuverture(parN(impose.n), ev, film);
+  if (impose?.type === 'ouverture') couple = peint ? coupleLightpainting(ev, isoEff, impose.n) : enPose(parN(impose.n));
   else if (impose?.type === 'vitesse') {
     const k = couplePourVitesse(impose.tv, ev, film);
     ecartOuverture = k.ecartOuvertureIL;
@@ -464,7 +543,7 @@ export function calculer(e: Entree): Resultat {
   // vitesse continue en A : pas d'écart dû aux crans
   if (auto && couple.etat === 'ok') couple = { ...couple, ecartIL: 0 };
 
-  const eq = equivalences(ev, film);
+  const eq = peint || enB ? [] : equivalences(ev, film);
   const horsPlage: HorsPlage[] = ouverturesTriees()
     .map((o) => couplePourOuverture(o, ev, film))
     .filter((k) => k.etat === 'tropRapide')
@@ -484,18 +563,25 @@ export function calculer(e: Entree): Resultat {
         `vissez un filtre ND${couple.nd} pour garder ${couple.ouverture.label} à 1/1000.`,
     });
   }
-  if (couple.etat === 'poseB' && couple.pose) {
+  if (peint && couple.ecartIL > 0.5) {
+    av.push({
+      code: 'peintTropClair',
+      niveau: 'warn',
+      message: `Trop de lumière ici : en ${formatVitesse(couple).slice(2)}, le décor sera surexposé et votre trait se verra mal. Cherchez un endroit plus sombre, ou vissez un filtre ND${Math.pow(2, Math.ceil(couple.ecartIL + 1))}.`,
+    });
+  }
+  if (!peint && couple.etat === 'poseB' && couple.pose) {
     const { mesuree, corrigee } = couple.pose;
     av.push({
       code: 'poseB',
-      niveau: 'warn',
+      niveau: enB ? 'info' : 'warn',
       message:
         corrigee === null
           ? `Pose longue de ${formatDuree(mesuree)} en mode B : correction de réciprocité inconnue pour ce film, bracketez (×2, ×4).`
           : `Pose B : ${formatDuree(mesuree)} mesurées → ${formatDuree(corrigee)} après correction de réciprocité. Trépied et déclencheur souple indispensables.`,
     });
   }
-  if (couple.etat === 'poseB' && couple.pose && film.poseMax && couple.pose.mesuree > film.poseMax) {
+  if (!peint && couple.etat === 'poseB' && couple.pose && film.poseMax && couple.pose.mesuree > film.poseMax) {
     av.push({
       code: 'poseMax',
       niveau: 'warn',
@@ -505,7 +591,7 @@ export function calculer(e: Entree): Resultat {
   // Tri-X : la fiche Kodak demande déjà ×2 à 1 s
   const r = film.reciprocite;
   if (couple.etat === 'ok' && couple.tv === 0 && r && 'table' in r && r.table[0][0] === 1 && r.table[0][1] > 1) {
-    av.push({ code: 'uneSeconde', niveau: 'warn', message: `À 1 s, ce film demande déjà le double : ${auto ? 'passez en manuel et ' : ''}posez 2 s en mode B, ou ouvrez d’un cran.` });
+    av.push({ code: 'uneSeconde', niveau: 'warn', message: `À 1 s, ce film demande déjà le double : posez 2 s en mode B, ou ouvrez d’un cran.` });
   }
   if (film.type === 'diapo' && e.contraste === 'fort') {
     av.push({
@@ -516,11 +602,11 @@ export function calculer(e: Entree): Resultat {
   }
   // filé et mouvement : la vitesse lente est voulue, jusqu'à 1/15
   const lentVoulu = !impose && (strategie === 'file' || strategie === 'mouvement');
-  if (mainLevee && couple.etat !== 'tropRapide' && couple.tv < (lentVoulu ? 4 : tvMain)) {
+  if (mainLevee && !enB && !peint && couple.etat !== 'tropRapide' && couple.tv < (lentVoulu ? 4 : tvMain)) {
     const plusLarge = ouverturesTriees().find((o) => couplePourOuverture(o, ev, film).tv >= tvMain);
     const pistes = [
       plusLarge && plusLarge.av < couple.ouverture.av ? `ouvrez à ${plusLarge.label}` : null,
-      pisteIso(film, isoEff),
+      isoSuffit(film, isoEff, ev) ? pisteIso(film, isoEff) : null,
       'utilisez un trépied',
     ].filter(Boolean);
     av.push({
@@ -572,6 +658,9 @@ export function calculer(e: Entree): Resultat {
   if (strategie === 'trainees' && couple.tvIdeal > 0.5) {
     av.push({ code: 'traineesTropClair', niveau: 'warn', message: `Trop de lumière pour de longues traînées : filtre ND${ndPour(ev - 9, -2)} à f/22, ou attendez qu’il fasse plus sombre.` });
   }
+  if (strategie === 'pose' && couple.etat !== 'poseB') {
+    av.push({ code: 'poseTropClair', niveau: 'warn', message: `Trop de lumière pour le mode B : même à f/22, la pose serait plus courte qu’une seconde. Passez en mode A ou en manuel, ou vissez un filtre ND${ndPour(ev - 9, -1)}.` });
+  }
   if (intentions.includes('fondFlou') && intentions.includes('toutNet')) {
     av.push({
       code: 'conflit',
@@ -581,24 +670,25 @@ export function calculer(e: Entree): Resultat {
   }
 
   const conseils: string[] = [];
-  if (e.nuit) {
+  if (enB && !peint) conseils.push('Mode B : l’obturateur reste ouvert tant que vous appuyez. Utilisez un déclencheur souple et comptez les secondes.');
+  if (nuit) {
     conseils.push(
       auto
         ? 'Nuit : le ciel noir et les lumières vives trompent la cellule. Cadrez pour que le cercle central couvre une zone éclairée, ou passez en manuel.'
         : 'Nuit : le ciel noir et les lumières vives trompent la cellule. Vérifiez la mesure de près sur une zone éclairée, vitrine ou trottoir, puis recadrez.',
       `Doublez les vues qui comptent : une à +1 IL et une à −1 IL. La nuit, il n’y a pas une seule bonne exposition.`,
     );
-    if (strategie === 'neons') conseils.push('Certaines enseignes clignotent : 1/60 ou plus lent évite une enseigne à moitié éteinte.');
-    if (strategie === 'mouvement' || strategie === 'trainees' || (!mainLevee && couple.tv < tvMain)) {
+    if (strategie === 'neons' || strategie === 'neonGros') conseils.push('Certaines enseignes clignotent sans que l’œil le voie : doublez avec une vue au 1/60 pour ne pas en avoir une à moitié éteinte.');
+    if (strategie === 'mouvement' || (!mainLevee && couple.tv < tvMain)) {
       conseils.push('Sur trépied, déclenchez avec un déclencheur souple. Jusqu’à 1 s, le retardateur convient aussi.');
     }
     if (film.halos) conseils.push('Halos rouges autour des lumières vives : placez les enseignes sur un fond noir pour les montrer, ou hors du cadre pour les éviter.');
     if (film.tungstene) conseils.push('Aucun filtre la nuit : ce film est équilibré pour les lampes, les blancs restent neutres et l’ambiance bleutée.');
     else if (film.type !== 'nb') conseils.push('Ce film est équilibré pour la lumière du jour : les lampadaires virent à l’orange ou au vert. C’est souvent ce qui fait l’ambiance.');
   }
-  if (!e.nuit && film.tungstene) conseils.push('En plein jour, ce film vire au bleu : vissez un filtre ambre 85B et choisissez-le dans « Filtre », ou gardez le bleu pour l’effet.');
-  if (couple.etat === 'poseB' && film.reciprociteApprox) conseils.push('Pose longue : la correction de ce film vient d’essais de photographes, pas du fabricant. Doublez avec une pose deux fois plus longue.');
-  if (!e.nuit && (e.contraste === 'fort' || intentions.includes('silhouette') || intentions.includes('ciel'))) {
+  if (!nuit && !peint && film.tungstene) conseils.push('En plein jour, ce film vire au bleu : vissez un filtre ambre 85B et choisissez-le dans « Filtre », ou gardez le bleu pour l’effet.');
+  if (!peint && couple.etat === 'poseB' && film.reciprociteApprox) conseils.push('Pose longue : la correction de ce film vient d’essais de photographes, pas du fabricant. Doublez avec une pose deux fois plus longue.');
+  if (!nuit && !peint && (e.contraste === 'fort' || intentions.includes('silhouette') || intentions.includes('ciel'))) {
     conseils.push(
       auto
         ? 'Mesure pondérée centrale : le FG-20 se fait piéger par les ciels lumineux, l’eau et le contre-jour. En mode A il remesure dès que vous recadrez : compensez, ou passez en manuel.'
@@ -608,10 +698,10 @@ export function calculer(e: Entree): Resultat {
   if (auto) {
     conseils.push('Mode A : réglez l’ouverture, le FG-20 choisit la vitesse, de 1 s à 1/1000. La position voisine du A ajoute un signal sonore si la lumière sort de la plage ou si la vitesse descend vers 1/30.');
   }
-  if (!e.nuit) conseils.push(
+  if (!nuit && !peint) conseils.push(
     `Compensation : le FG-20 assombrit la neige, le sable clair et les sujets à contre-jour. Ajoutez +1 IL (bague ISO sur la moitié de sa valeur) ou +2 IL (bouton maintenu).${film.type === 'diapo' ? ' En diapo, ne dépassez pas +1 IL.' : ''}`,
   );
-  if (film.type === 'nb' && !e.nuit) {
+  if (film.type === 'nb' && !nuit && !peint) {
     conseils.push(
       intentions.includes('ciel')
         ? 'Ciel en N&B : filtre jaune (×2, +1 IL) pour des nuages lisibles, orange (×4, +2 IL) pour un ciel dramatique.'
@@ -644,7 +734,7 @@ export function calculer(e: Entree): Resultat {
           : 'Détail dans les ombres : +2/3 IL ajoutés, le négatif rattrapera les hautes lumières.',
     );
   }
-  conseils.push(conseilFilm(film, auto ? 'A' : 'M'));
+  if (!peint) conseils.push(conseilFilm(film, auto ? 'A' : 'M'));
 
   return {
     isoEff,
@@ -654,7 +744,7 @@ export function calculer(e: Entree): Resultat {
     recommande,
     couple,
     impose,
-    mode: auto ? 'A' : 'M',
+    mode: e.mode ?? 'M',
     compensation: auto ? biais.total : biais.compensation,
     geste: auto ? gesteCompensation(biais.total, isoEff) : { type: 'aucun' },
     equivalences: eq,
@@ -681,6 +771,14 @@ function expliquer(s: Strategie, c: Couple, note: string | undefined, mainLevee:
       return `${v} laisse le mouvement filer ; ${o} compense la lumière.`;
     case 'neons':
       return `Exposé pour les enseignes : leurs couleurs restent denses et le ciel reste noir. ${v} à ${o}.`;
+    case 'neonGros':
+      return `Réglé pour le tube lui-même (IL ${IL_TUBE} ou plus), bien plus clair que la rue : ${v} garde sa couleur et ${o} laisse le fond dans le noir.`;
+    case 'ruelle':
+      return `${o} capte l’ambiance de la rue ; ${v} ${c.tv >= 6 ? 'évite le flou de bougé' : 'est la vitesse la plus rapide possible ici'}.`;
+    case 'lightpainting':
+      return `${v.slice(2)} laissent le temps de dessiner ; ${o} donne un trait net et lumineux sans trop éclaircir le décor.`;
+    case 'pose':
+      return c.etat === 'poseB' ? `En mode B, vous tenez l’obturateur ouvert ${v.slice(2)} ; ${o} donne la bonne quantité de lumière.` : `Même à ${o}, la scène est trop claire pour une pose en mode B.`;
     case 'portrait':
       return `${o} détache le visage et change les lumières du fond en ronds ; ${v} garde le sujet net.`;
     case 'mouvement':

@@ -348,85 +348,117 @@ test('mode A et compensation : bague ISO, bouton, contre-jour, vue notée', asyn
   await expect(page.locator('.entry')).toContainText('Mode A · +2 IL');
 });
 
-test('nuit : reconnue dans la photo, néons, mouvement, traînées', async ({ page }) => {
+test('nuit et lumière : reconnue, situations appliquées d’un toucher', async ({ page }) => {
   await page.addInitScript(() => {
     Date.prototype.getHours = () => 21;
   });
   await page.goto('/');
-  await creer(page, 'Tokyo', /HP5/);
+  await creer(page, 'Tokyo', /CineStill 800T/);
   const n = page.viewportSize()!.width;
+  // rien de la nuit avant la photo
+  await expect(page.getByText(/néon/i)).toHaveCount(await page.getByRole('heading', { name: /néon/i }).count());
   const chips = page.getByRole('group', { name: 'Résultat souhaité' });
+  const panneau = page.getByRole('dialog');
+  const situations = page.getByRole('group', { name: 'Situation' });
   await importer(page, await jpeg(page, true, 1200, 'nuit'));
-  await expect(bouton(page, 'Nuit', true)).toHaveAttribute('aria-pressed', 'true');
-  await expect(chips.getByRole('button')).toHaveText(['Équilibré', 'Néons', 'Tout net', 'Filé', 'Traînées', 'Mouvement', 'Portrait']);
-  // toujours deux rangées, comme le jour
-  expect((await chips.boundingBox())!.height).toBeLessThan(110);
+  await expect(bouton(page, 'Nuit et lumière', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(chips.getByRole('button')).toHaveText(['Équilibré', 'Fond flou', 'Tout net', 'Figer', 'Filé', 'Ombres', 'Silhouette', 'Nuit et lumière', 'Lightpainting']);
+  // aucun nom coupé
+  expect(await chips.getByRole('button').evaluateAll((l) => l.filter((x) => x.scrollWidth > x.clientWidth || x.clientHeight > 50).length)).toBe(0);
   await sansDebord(page);
-  await bouton(page, 'Mode A', true).click();
-  await bouton(page, 'Néons', true).click();
-  await expect(page.locator('.geste')).toContainText('Néons');
-  await expect(page.locator('.geste')).toContainText('bague ISO');
-  await page.screenshot({ path: `test-results/nuit-neons-${n}.png`, fullPage: true });
-  await bouton(page, 'Mouvement', true).click();
-  await expect(sortie(page, 'Vitesse')).toHaveText('≈1/15');
-  await expect(page.locator('.synthese')).toContainText('Calez-vous');
-  await page.screenshot({ path: `test-results/nuit-mouvement-${n}.png`, fullPage: true });
-  await bouton(page, 'Traînées', true).click();
-  await expect(bouton(page, 'Trépied', true).first()).toHaveAttribute('aria-pressed', 'true');
-  // lumière donnée à la main : rue peu éclairée
-  await page.locator('.sur-photo').first().click();
+  await page.screenshot({ path: `test-results/nuit-${n}.png` });
+  const ouvrir = () => (estDeplie(page) ? Promise.resolve() : bouton(page, /Pour une plus belle photo/).click());
+  await ouvrir();
+  await expect(situations.getByRole('button')).toHaveCount(7);
+  await expect(situations.getByRole('button', { name: /Ruelle éclairée/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: `test-results/nuit-situations-${n}.png` });
+  await situations.getByRole('button', { name: /Néon en gros plan/ }).click();
+  await expect(panneau).toHaveCount(0);
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/4');
+  await expect(page.locator('.synthese')).toContainText('Halos rouges');
+  // passant flou : trépied ; traînées : mode B ; puis tout revient
+  await ouvrir();
+  await situations.getByRole('button', { name: /passant flou/ }).click();
+  await expect(bouton(page, 'Trépied', true)).toHaveAttribute('aria-pressed', 'true');
+  await ouvrir();
+  await situations.getByRole('button', { name: /Traînées de phares/ }).click();
+  await expect(bouton(page, 'Mode B', true)).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.sur-photo').click();
   await bouton(page, /^Nuit, rue sombre/).click();
-  await expect(page.locator('.sur-photo').first()).toHaveText('Rue sombre · IL 5');
-  await bouton(page, 'Manuel', true).first().click();
+  await expect(page.locator('.sur-photo')).toHaveText('Nuit, rue sombre · IL 5');
   await expect(sortie(page, 'Vitesse')).toHaveText(/^B /);
   await expect(page.locator('.synthese')).toContainText('déclencheur souple');
-  await page.screenshot({ path: `test-results/nuit-trainees-${n}.png`, fullPage: true });
+  await page.screenshot({ path: `test-results/nuit-trainees-${n}.png` });
   await bouton(page, 'Noter la vue').click();
   await expect(page.getByText('Vue 1 notée')).toBeVisible();
-  // d'un toucher, retour aux choix de jour ; « Traînées » n'y existe pas
-  await bouton(page, 'Nuit', true).click();
-  await expect(bouton(page, 'Silhouette')).toBeVisible();
-  await expect(bouton(page, 'Équilibré')).toHaveAttribute('aria-pressed', 'true');
-  // photo de jour ensuite : le mode nuit ne reste pas
-  await bouton(page, 'Nuit', true).click();
-  await bouton(page, 'Nouvelle photo').click();
-  await importer(page, await jpeg(page, true));
-  await expect(bouton(page, 'Nuit', true)).toHaveAttribute('aria-pressed', 'false');
+  await bouton(page, 'Équilibré').click();
+  await expect(bouton(page, 'Manuel', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(bouton(page, 'Main levée', true)).toHaveAttribute('aria-pressed', 'true');
+  // toucher « Nuit et lumière » montre les situations
+  await bouton(page, 'Nuit et lumière', true).click();
+  await expect(situations).toBeVisible();
+  if (!estDeplie(page)) await page.goBack();
   await bouton(page, 'Retour aux vues de l’album').click();
-  await expect(page.locator('.entry')).toContainText('Traînées de lumière');
+  await expect(page.locator('.entry')).toContainText('Mode B · Traînées de phares');
 });
 
-test('CineStill 800T et guide du shooting néons', async ({ page }) => {
+test('lightpainting : mode B, trépied et méthode', async ({ page }) => {
   await page.goto('/');
-  await creer(page, 'Néons', /CineStill 800T/);
+  await creer(page, 'Lumière', /CineStill 800T/);
   const n = page.viewportSize()!.width;
-  await expect(page.getByText('CineStill 800T · ISO 800')).toBeVisible();
-  await page.screenshot({ path: `test-results/guide-photo-${n}.png` });
-  await bouton(page, /Shooting de nuit avec néons/).click();
-  const guide = page.getByRole('dialog');
-  await expect(guide.locator('.idee')).toHaveCount(6);
-  await expect(guide.locator('.idee').first()).toContainText(/f\/[\d.]+ · 1\/60/);
-  await expect(guide).toContainText('Aucun filtre la nuit');
-  await sansDebord(page);
-  await page.screenshot({ path: `test-results/guide-${n}.png` });
-  await page.goBack();
-  await expect(guide).toHaveCount(0);
-  await importer(page, await jpeg(page));
-  await bouton(page, /^Nuit, rue animée/).click();
-  // plié : par les conseils ; déplié : la carte est dans la colonne
+  await importer(page, await jpeg(page, true));
+  await bouton(page, 'Mode A', true).click();
+  await bouton(page, 'Lightpainting', true).click();
+  await expect(bouton(page, 'Mode B', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(bouton(page, 'Trépied', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.synthese')).toContainText('Trop de lumière ici');
+  await page.locator('.sur-photo').click();
+  await bouton(page, /^Nuit, rue sombre/).click();
+  await expect(bouton(page, 'Lightpainting', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortie(page, 'Vitesse')).toHaveText(/^B \d+ s$/);
+  await expect(page.getByText('Le temps de dessiner', { exact: true })).toBeVisible();
+  await page.screenshot({ path: `test-results/peint-${n}.png` });
   if (!estDeplie(page)) await bouton(page, /Pour une plus belle photo/).click();
-  await bouton(page, /Guide du shooting néons/).click();
-  await expect(guide).toContainText('Touchez une idée');
-  await bouton(page, /Portrait à la lueur/).click();
-  await expect(guide).toHaveCount(0);
-  await expect(bouton(page, 'Portrait', true)).toHaveAttribute('aria-pressed', 'true');
-  await expect(sortie(page, 'Ouverture')).toHaveText('f/2.8');
-  await page.screenshot({ path: `test-results/guide-applique-${n}.png` });
-  if (!estDeplie(page)) await bouton(page, /Pour une plus belle photo/).click();
-  await bouton(page, /Guide du shooting néons/).click();
-  await bouton(page, /Traînées de phares/).click();
-  await expect(bouton(page, 'Trépied', true).first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'La méthode' })).toBeVisible();
   await sansDebord(page);
+  await page.screenshot({ path: `test-results/peint-methode-${n}.png` });
+  if (!estDeplie(page)) await page.goBack();
+  await bouton(page, 'Tout net').click();
+  await expect(bouton(page, 'Mode A', true)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('prendre une photo : l’iris du logo s’ouvre, puis l’appareil photo', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Iris', /HP5/);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const n = page.viewportSize()!.width;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `test-results/iris-0-${n}.png` });
+  const choix = page.waitForEvent('filechooser');
+  await bouton(page, 'Prendre une photo').click();
+  await expect(page.locator('.iris.ouvert')).toBeVisible();
+  await page.evaluate(async () => {
+    for (let i = 0; i < 50 && !document.getAnimations().some((a) => a.effect && (a.effect as KeyframeEffect).target?.closest('.iris')); i++) await new Promise((ok) => setTimeout(ok, 5));
+    document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => {
+      a.pause();
+      a.currentTime = 300;
+    });
+  });
+  await page.screenshot({ path: `test-results/iris-1-${n}.png` });
+  await sansDebord(page);
+  const c = await choix;
+  // l'iris se referme derrière l'appareil photo
+  await expect(page.locator('.iris.ouvert')).toHaveCount(0);
+  await expect(page.locator('.eclat')).toHaveCount(0);
+  await c.setFiles({ name: 'scene.jpg', mimeType: 'image/jpeg', buffer: await jpeg(page, true) });
+  await expect(page.getByAltText('Photo de la scène')).toBeVisible();
+});
+
+test('page défilée : l’en-tête et « Noter la vue » restent visibles', async ({ page }) => {
+  await jusquAuxReglages(page);
+  await page.evaluate(() => window.scrollTo(0, 9999));
+  await expect(bouton(page, 'Nouvelle photo')).toBeInViewport({ ratio: 1 });
+  await expect(bouton(page, 'Noter la vue')).toBeInViewport({ ratio: 1 });
 });
 
 test('un album se supprime depuis l’accueil, avec confirmation', async ({ page }) => {
@@ -491,7 +523,8 @@ test.describe('transitions', () => {
       const b = [...document.querySelectorAll<HTMLElement>('#root button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent!).trim().startsWith(nom))!;
       b.click();
       for (let i = 0; i < 50 && !document.querySelector('.sortie'); i++) await new Promise((ok) => setTimeout(ok, 5));
-      document.getAnimations().forEach((a) => {
+      // pas le fond de la barre d'état, lié au défilement
+      document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => {
         a.pause();
         a.currentTime = 60;
       });
@@ -499,7 +532,7 @@ test.describe('transitions', () => {
       return { entre: x('#root main'), sort: x('.sortie') };
     }, nom);
   const finir = async (page: Page) => {
-    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    await page.evaluate(() => document.getAnimations().filter((a) => a.timeline === document.timeline).forEach((a) => a.finish()));
     await expect(page.locator('.sortie')).toHaveCount(0);
     await sansDebord(page);
   };

@@ -1,5 +1,14 @@
 // Scènes de nuit : repères de lumière (tables ANSI PH2.7) et détection dans la photo.
+import type { Intention } from './exposure';
 import type { Lumiere } from './presets';
+
+/** Situations proposées sous « Nuit et lumière », dans l'ordre de l'écran. */
+export const SITUATIONS_NUIT: Intention[] = ['ruelle', 'neonGros', 'portrait', 'vitrine', 'reflets', 'mouvement', 'trainees'];
+/** 'neons' : choix des premières versions */
+export const deNuit = (i?: Intention | null): boolean => !!i && (i === 'neons' || SITUATIONS_NUIT.includes(i));
+/** Se fait en mode B, obturateur ouvert à la main. */
+export const poseVoulue = (i?: Intention | null): boolean => i === 'trainees' || i === 'lightpainting';
+export const trepiedVoulu = (i?: Intention | null): boolean => poseVoulue(i) || i === 'mouvement';
 
 /** Exposition qui garde la couleur des enseignes sans perdre la rue : néons 9 à 10 IL, rues éclairées 7 à 8. */
 const IL_NEONS = 8;

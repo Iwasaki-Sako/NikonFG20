@@ -3,7 +3,8 @@ import { ISO_MAX } from './camera';
 import { cranProche } from './iso';
 
 export type Compensation = 0 | 1 | 2;
-export type Mode = 'A' | 'M';
+/** B : l'obturateur reste ouvert tant qu'on appuie. */
+export type Mode = 'A' | 'M' | 'B';
 
 /** Bague ISO du FG-20 : 25 à 3200. */
 const BAGUE_MIN = 25;

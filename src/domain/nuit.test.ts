@@ -4,15 +4,15 @@ import { calculer, formatVitesse, type Intention } from './exposure';
 import { FILMS } from './films';
 import { avisIso } from './iso';
 import { correctionNeons, estNuit } from './nuit';
-import { departIdee, IDEES, preparation, surPlace } from './shooting';
+import { astucesLightpainting, materielNuit, reglageSituation, SITUATIONS, surPlace } from './shooting';
 import { PRESETS_IL } from './presets';
-import { astuce, CHOIX_NUIT, synthese } from './synthese';
+import { astuce, synthese } from './synthese';
 
 const film = (id: string) => FILMS.find((f) => f.id === id)!;
 const calc = (id: string, ev: number, i: Intention, o: { main?: boolean; mode?: Mode } = {}) =>
-  calculer({ evScene: ev, film: film(id), push: 0, intentions: [i], mainLevee: o.main ?? true, mode: o.mode ?? 'M', nuit: true });
+  calculer({ evScene: ev, film: film(id), push: 0, intentions: [i], mainLevee: o.main ?? true, mode: o.mode ?? 'M' });
 const s = (r: ReturnType<typeof calc>, id: string, i: Intention, main = true) =>
-  synthese(r, { film: film(id), mainLevee: main, nbVues: 0, fiable: true, intention: i, nuit: true });
+  synthese(r, { film: film(id), mainLevee: main, nbVues: 0, fiable: true, intention: i });
 
 describe('néons', () => {
   it('enseigne à 9 IL, film 400 : 1/60 net à main levée, exposition équivalente à f/4 · 1/125', () => {
@@ -68,12 +68,12 @@ describe('traînées', () => {
     const r = calc('hp5', 5, 'trainees', { main: false });
     expect(r.couple.etat).toBe('poseB');
   });
-  it('à main levée : trépied ; en mode A : manuel ; en manuel : une phrase simple', () => {
+  it('à main levée : trépied ; en A ou en manuel : mode B ; en B : une phrase simple', () => {
     expect(s(calc('hp5', 5, 'trainees'), 'hp5', 'trainees').action?.type).toBe('trepied');
-    expect(s(calc('hp5', 4, 'trainees', { main: false, mode: 'A' }), 'hp5', 'trainees', false).action?.type).toBe('manuel');
-    const x = s(calc('hp5', 4, 'trainees', { main: false }), 'hp5', 'trainees', false);
+    for (const mode of ['A', 'M'] as const) expect(s(calc('hp5', 4, 'trainees', { main: false, mode }), 'hp5', 'trainees', false).action?.type).toBe('modeB');
+    const x = s(calc('hp5', 4, 'trainees', { main: false, mode: 'B' }), 'hp5', 'trainees', false);
     expect(x.grave).toBe(false);
-    expect(x.texte).toMatch(/^Pose B de/);
+    expect(x.texte).toMatch(/^Posez .* déclencheur souple/);
   });
   it('trop de lumière : filtre ND signalé', () => {
     const r = calc('hp5', 9, 'trainees', { main: false });
@@ -91,15 +91,60 @@ it('nuit reconnue : sombre, tard, lumières vives sur fond noir', () => {
 });
 
 it('toutes les combinaisons de nuit donnent des textes lisibles', () => {
-  for (const f of FILMS) for (const ev of [-2, 2, 5, 7, 9, 12]) for (const { id } of CHOIX_NUIT) for (const main of [true, false]) for (const mode of ['A', 'M'] as const) {
-    const r = calculer({ evScene: ev, film: f, push: 0, intentions: id ? [id] : [], mainLevee: main, mode, nuit: true, contraste: 'fort' });
-    const x = synthese(r, { film: f, mainLevee: main, nbVues: 0, fiable: true, intention: id ?? undefined, nuit: true, sujetIL: 2 });
-    const t = [x.texte, r.explication, astuce(id ?? undefined, true), formatVitesse(r.couple), ...r.conseils, ...r.avertissements.map((a) => a.message)].join(' ');
-    expect(t, `${f.id} ${ev} ${id} ${mode}`).not.toMatch(/undefined|NaN|null/);
+  const ids: (Intention | undefined)[] = [undefined, 'toutNet', 'neons', 'lightpainting', ...SITUATIONS.map((x) => x.id)];
+  for (const f of FILMS) for (const ev of [-4, -0.1, 2, 5, 7, 9, 12, 15]) for (const id of ids) for (const main of [true, false]) for (const mode of ['A', 'M', 'B'] as const) for (const n of [0, 1.8, 22]) {
+    const r = calculer({ evScene: ev, film: f, push: 0, intentions: id ? [id] : [], mainLevee: main, mode, contraste: 'fort', impose: n ? { type: 'ouverture', n } : null });
+    const x = synthese(r, { film: f, mainLevee: main, nbVues: 0, fiable: true, intention: id, sujetIL: 2 });
+    const t = [x.texte, r.explication, astuce(id), formatVitesse(r.couple), ...r.conseils, ...r.avertissements.map((a) => a.message)].join(' ');
+    expect(t, `${f.id} ${ev} ${id} ${mode}`).not.toMatch(/undefined|NaN|null|Infinity/);
     expect(x.texte.length).toBeLessThan(115);
-    // la nuit, pas de compensation « contre-jour »
-    expect(x.action?.type).not.toBe('compensation');
+    // une pose longue n'est jamais présentée comme faisable en A, en manuel ou à main levée
+    if (r.couple.etat === 'poseB' && (main || mode !== 'B')) expect(x.grave, `${f.id} ${ev} ${id} ${mode}`).toBe(true);
   }
+});
+
+describe('mode B', () => {
+  const b = (ev: number, main = false) => calculer({ evScene: ev, film: film('fuji100'), push: 0, intentions: [], mainLevee: main, mode: 'B' });
+  const t = (ev: number, main = false) => synthese(b(ev, main), { film: film('fuji100'), mainLevee: main, nbVues: 0, fiable: true });
+  it('chambre sombre : pose de quelques secondes, sur trépied', () => {
+    expect(b(-0.1).couple.etat).toBe('poseB');
+    expect(b(-0.1).couple.pose!.mesuree).toBeGreaterThan(2);
+    expect(t(-0.1).grave).toBe(false);
+    expect(t(-0.1, true).action?.type).toBe('trepied');
+  });
+  it('plein jour : trop de lumière, retour au manuel', () => {
+    expect(t(13).action?.type).toBe('manuel');
+  });
+  it('la même scène en A, à main levée, ne propose plus un ISO inutile', () => {
+    const r = calculer({ evScene: -0.1, film: film('fuji100'), push: 0, intentions: [], mainLevee: true, mode: 'A' });
+    expect(synthese(r, { film: film('fuji100'), mainLevee: true, nbVues: 0, fiable: true }).action?.type).toBe('trepied');
+  });
+});
+
+describe('lightpainting', () => {
+  const lp = (id: string, ev: number, n = 0) =>
+    calculer({ evScene: ev, film: film(id), push: 0, intentions: ['lightpainting'], mainLevee: false, mode: 'B', compensation: 2, impose: n ? { type: 'ouverture', n } : null });
+  it('CineStill 800T : f/11 ou f/16, de 5 à 15 s', () => {
+    for (const ev of [-3, 0, 1, 2]) {
+      const c = lp('cinestill800t', ev).couple;
+      expect([11, 16], `${ev}`).toContain(c.ouverture.n);
+      expect(c.pose!.corrigee).toBeGreaterThanOrEqual(5);
+      expect(c.pose!.corrigee).toBeLessThanOrEqual(15);
+    }
+  });
+  it('film lent : ouverture plus grande', () => {
+    expect(lp('fuji100', -1).couple.ouverture.n).toBe(5.6);
+  });
+  it('lieu plus clair : on ferme ; trop clair : signalé', () => {
+    expect(lp('cinestill800t', 3).couple.ouverture.n).toBe(22);
+    expect(lp('cinestill800t', 7).avertissements.map((a) => a.code)).toContain('peintTropClair');
+    expect(lp('cinestill800t', 0).avertissements).toEqual([]);
+  });
+  it('ni compensation ni biais ; se fait en mode B', () => {
+    expect(lp('portra400', 0).biais.total).toBe(0);
+    expect(s(calc('hp5', 0, 'lightpainting', { main: false }), 'hp5', 'lightpainting', false).action?.type).toBe('modeB');
+    expect(formatVitesse(lp('cinestill800t', -2).couple)).toBe('B 10 s');
+  });
 });
 
 describe('CineStill 800T', () => {
@@ -126,17 +171,24 @@ describe('CineStill 800T', () => {
   });
 });
 
-describe('guide du shooting néons', () => {
-  it('portrait : f/2.8 à 1/60 avec la 800T, f/1.8 avec un film 400', () => {
-    expect(departIdee(IDEES[0], film('cinestill800t'), 800, 'A')).toEqual({ reglage: 'f/2.8 · 1/60', trepied: false });
-    expect(departIdee(IDEES[0], film('hp5'), 400, 'A').reglage).toBe('f/1.8 · 1/60');
+describe('situations « Nuit et lumière », CineStill 800T', () => {
+  const c = film('cinestill800t');
+  const reglage = (id: Intention, ev: number, f = c) => reglageSituation(id, { evScene: ev, film: f, push: 0, intentions: [], mainLevee: true, mode: 'M' }).reglage;
+  it('mêmes repères que le tableau du photographe', () => {
+    expect([9, 10].map((ev) => reglage('neonGros', ev))).toEqual(['f/4 · 1/250', 'f/4 · 1/500']);
+    // rue sombre autour : le tube, lui, reste aussi clair
+    expect(reglage('neonGros', 4)).toBe('f/4 · 1/250');
+    expect([6, 7].map((ev) => reglage('ruelle', ev))).toEqual(['f/2.8 · 1/60', 'f/2.8 · 1/125']);
+    for (const ev of [4, 5, 6]) expect(reglage('mouvement', ev), `${ev}`).toMatch(/^f\/(8|11) · (1\/4|1\/2|1)$/);
+    expect(reglage('trainees', 3)).toMatch(/^f\/(11|16) · B ([4-9]|10)(,\d)? s$/);
   });
-  it('chaque film a des points de départ et des textes complets', () => {
-    for (const f of FILMS) for (const mode of ['A', 'M'] as const) for (const i of IDEES) {
-      expect(departIdee(i, f, f.iso, mode).reglage, `${f.id} ${i.titre}`).toMatch(/^f\/[\d.]+ · (1\/\d+|1|B [\d,]+ s|B \d+ min.*)$/);
-      expect([...preparation(f, f.iso), ...surPlace(f)].join(' ')).not.toMatch(/undefined|false|null/);
+  it('chaque film a des réglages et des textes complets', () => {
+    for (const f of FILMS) for (const ev of [-1, 5, 9]) for (const x of SITUATIONS) {
+      expect(x.comment).toBeTruthy();
+      expect(reglage(x.id, ev, f), `${f.id} ${x.id}`).toMatch(/^f\/[\d.]+ · (1\/\d+|1|B [\d,]+ s|B \d+ min.*)$/);
     }
-    expect(preparation(film('gold200'), 200).join(' ')).toContain('lent pour la nuit');
-    expect(preparation(film('cinestill800t'), 800).join(' ')).not.toContain('lent pour la nuit');
+    for (const f of FILMS) expect([...materielNuit(f, f.iso), ...surPlace(f), ...astucesLightpainting(f)].join(' ')).not.toMatch(/undefined|false|null/);
+    expect(materielNuit(film('gold200'), 200).join(' ')).toContain('lent pour la nuit');
+    expect(materielNuit(c, 800).join(' ')).not.toContain('lent pour la nuit');
   });
 });

@@ -108,13 +108,13 @@ describe('contre-jour', () => {
     expect(s(calc('hp5', 13, { i: 'ombres' }), 2, 'ombres').action).toMatchObject({ il: 1 });
     expect(s(calc('hp5', 13, { i: 'ombres' }), 1, 'ombres').action).toBeUndefined();
   });
-  it('trop sombre pour le mode A : passer en manuel', () => {
-    expect(s(calc('hp5', -3, { main: false }), 0).action?.type).toBe('manuel');
+  it('trop sombre pour le mode A : passer en mode B', () => {
+    expect(s(calc('hp5', -3, { main: false }), 0).action?.type).toBe('modeB');
   });
 });
 
 it('toutes les combinaisons donnent des textes lisibles', () => {
-  for (const f of FILMS) for (const ev of [-2, ...Object.values(PRESETS_IL)]) for (const { id } of CHOIX_INTENTION) for (const main of [true, false]) for (const mode of ['A', 'M'] as const) for (const comp of [0, 1, 2] as const) {
+  for (const f of FILMS) for (const ev of [-2, ...Object.values(PRESETS_IL)]) for (const id of CHOIX_INTENTION.map((x) => x.id).filter((x) => x !== 'nuit')) for (const main of [true, false]) for (const mode of ['A', 'M'] as const) for (const comp of [0, 1, 2] as const) {
     const r = calc(f.id, ev, { i: id ?? undefined, main, mode, comp });
     const x = synthese(r, { film: f, mainLevee: main, nbVues: 0, fiable: true, intention: id ?? undefined, sujetIL: 1 });
     const t = [x.texte, texteGeste(r.geste, r.isoEff), ...r.conseils, ...r.avertissements.map((a) => a.message)].join(' ');

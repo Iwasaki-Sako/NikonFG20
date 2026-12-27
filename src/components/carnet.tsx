@@ -210,7 +210,7 @@ function Details({ v, complet }: { v: Vue; complet?: boolean }) {
   const infos = [
     complet && `ISO ${v.isoEff}`,
     new Date(v.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }),
-    v.mode === 'A' && 'Mode A',
+    (v.mode === 'A' || v.mode === 'B') && `Mode ${v.mode}`,
     v.compensation && `${formatIL(v.compensation)} IL`,
     ...v.intentions,
     v.filtre !== 'Aucun' && v.filtre,

@@ -31,10 +31,11 @@ describe('LomoChrome Metropolis 100–400', () => {
     expect(avisIso(m(), 800).niveau).toBe('warn');
     expect(avisIso(m(), 50).niveau).toBe('warn');
   });
-  it('manque de lumière : propose ISO 400, jamais un push ni plus de 400', () => {
-    expect(code(calc('metropolis', 5), 'bouge')!.message).toContain('ISO 400, développement normal');
-    const a320 = code(calc('metropolis', 5, [], Math.log2(320 / 200)), 'bouge')!.message;
+  it('manque de lumière : propose ISO 400 si cela suffit, jamais un push ni plus de 400', () => {
+    expect(code(calc('metropolis', 6), 'bouge')!.message).toContain('ISO 400, développement normal');
+    const a320 = code(calc('metropolis', 5.5, [], Math.log2(320 / 200)), 'bouge')!.message;
     expect(a320).toContain('ISO 400');
+    expect(code(calc('metropolis', 0), 'bouge')!.message).not.toContain('réglez ISO');
     expect(code(calc('metropolis', 4, [], 1), 'bouge')!.message).not.toContain('réglez ISO');
   });
 });

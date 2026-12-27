@@ -3,10 +3,11 @@ import { FILMS, filmPersonnalise, type Film, type TypeFilm } from '../domain/fil
 import { FILTRES, LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
 import { avisIso, borneIso, isosPour } from '../domain/iso';
 import { developpement } from '../domain/films';
-import { CHOIX_INTENTION, CHOIX_NUIT } from '../domain/synthese';
+import { deNuit, SITUATIONS_NUIT } from '../domain/nuit';
+import { CHOIX_INTENTION } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso } from '../store';
 import { usePellicule } from './carnet';
-import { Seg, Viewfinder, Warn } from './ui';
+import { Seg, useWide, Viewfinder, Warn } from './ui';
 
 export function Pastille({ film, iso }: { film?: Film; iso?: number }) {
   const texte = iso ?? (film?.plage ? `${film.plage.min}–${film.plage.max}` : film?.iso);
@@ -157,12 +158,19 @@ export function PriseDeVue() {
 }
 
 export function ResultatSouhaite() {
-  const { intentions, nuit, choisirIntention } = useApp();
-  const actuelle = intentions[0] ?? null;
+  const { intentions, choisirIntention, ouvrirFeuille } = useApp();
+  const wide = useWide();
+  const actuelle = deNuit(intentions[0]) ? 'nuit' : (intentions[0] ?? null);
+  const choisir = (id: (typeof CHOIX_INTENTION)[number]['id']) => {
+    if (id !== 'nuit') return choisirIntention(id);
+    if (actuelle !== 'nuit') choisirIntention(SITUATIONS_NUIT[0]);
+    // déplié, les situations sont déjà affichées à droite
+    if (!wide) ouvrirFeuille('conseils');
+  };
   return (
-    <div className="chips" role="group" aria-label="Résultat souhaité">
-      {(nuit ? CHOIX_NUIT : CHOIX_INTENTION).map(({ id, nom }) => (
-        <button key={nom} type="button" className="chip" aria-pressed={id === actuelle} onClick={() => choisirIntention(id)}>
+    <div className="chips resultat" role="group" aria-label="Résultat souhaité">
+      {CHOIX_INTENTION.map(({ id, nom }) => (
+        <button key={nom} type="button" className="chip" aria-pressed={id === actuelle} onClick={() => choisir(id)}>
           {nom}
         </button>
       ))}

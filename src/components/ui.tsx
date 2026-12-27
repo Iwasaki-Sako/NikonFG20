@@ -142,6 +142,7 @@ export function useImport() {
 
 export function FileButton({
   capture,
+  avant,
   onFile,
   className,
   label,
@@ -149,6 +150,8 @@ export function FileButton({
   children,
 }: {
   capture?: boolean;
+  /** animation à finir avant d'ouvrir l'appareil photo */
+  avant?: () => Promise<void>;
   /** accepte tout fichier, pas seulement les images */
   tout?: boolean;
   onFile: (f: File | undefined) => void;
@@ -157,9 +160,20 @@ export function FileButton({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLInputElement>(null);
+  const enCours = useRef(false);
+  const ouvrir = async () => {
+    if (enCours.current) return;
+    enCours.current = true;
+    try {
+      await avant?.();
+      ref.current?.click();
+    } finally {
+      enCours.current = false;
+    }
+  };
   return (
     <>
-      <button type="button" className={className} aria-label={label} onClick={() => ref.current?.click()}>
+      <button type="button" className={className} aria-label={label} onClick={ouvrir}>
         {children}
       </button>
       <input

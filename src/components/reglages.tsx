@@ -2,9 +2,10 @@ import { texteGeste, type Compensation, type Mode } from '../domain/compensation
 import { formatIL, formatVitesse, type Resultat } from '../domain/exposure';
 import { conseilFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
-import { departIdee, IDEES, preparation, surPlace } from '../domain/shooting';
+import { deNuit } from '../domain/nuit';
+import { astucesLightpainting, ETAPES_LIGHTPAINTING, materielNuit, reglageSituation, SITUATIONS, surPlace } from '../domain/shooting';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
-import { formatEV, useApp, useFilm, useIso, useScene } from '../store';
+import { formatEV, useApp, useEntree, useFilm, useIso, useScene } from '../store';
 import { usePellicule } from './carnet';
 import { Icon, Seg, Warn } from './ui';
 
@@ -15,27 +16,29 @@ export function Reglage({ r }: { r: Resultat }) {
   const iso = useIso();
   const scene = useScene();
   const { nb } = usePellicule();
-  const { photo, nuit, mainLevee, intentions, mode, compensation, imposer, setIso, setMainLevee, setMode, setCompensation, ouvrirFeuille } = useApp();
+  const { photo, mainLevee, intentions, mode, compensation, imposer, setIso, setMainLevee, setMode, setCompensation, ouvrirFeuille } = useApp();
   const auto = mode === 'A';
+  const peint = intentions[0] === 'lightpainting';
   const silhouette = intentions[0] === 'silhouette';
-  const cause = { silhouette: 'Silhouette', ombres: 'Ombres', neons: 'Néons' }[intentions[0] as string];
+  const cause = { silhouette: 'Silhouette', ombres: 'Ombres', neons: 'Néons', vitrine: 'Vitrine', reflets: 'Reflets' }[intentions[0] as string];
   const c = r.couple;
   const i = OUVERTURES.findIndex((o) => o.n === c.ouverture.n);
   const aller = (k: number) => imposer({ type: 'ouverture', n: OUVERTURES[k].n });
-  const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0], sujetIL: photo?.sujetIL, nuit });
+  const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0], sujetIL: photo?.sujetIL });
   const agir = (a: ActionReglage) => {
     if (a.type === 'ouverture') imposer({ type: 'ouverture', n: a.n });
     else if (a.type === 'iso') setIso(a.iso);
     else if (a.type === 'trepied') setMainLevee(false);
     else if (a.type === 'compensation') setCompensation(a.il);
     else if (a.type === 'manuel') setMode('M');
+    else if (a.type === 'modeB') setMode('B');
     else imposer(null);
   };
   const vitesse = c.etat === 'tropRapide' ? `1/${1000 * Math.pow(2, c.tv - 10)}` : formatVitesse(c);
   return (
     <section className="reglage" aria-label="Réglages du FG-20">
       <header>
-        <h2>Réglages</h2>
+        <h2 className="sr-only">Réglages</h2>
         <Seg<Mode>
           label="Mode du FG-20"
           value={mode}
@@ -43,6 +46,7 @@ export function Reglage({ r }: { r: Resultat }) {
           options={[
             { v: 'A', label: 'Mode A' },
             { v: 'M', label: 'Manuel' },
+            { v: 'B', label: 'Mode B' },
           ]}
         />
         <button type="button" className="pilule mono" onClick={() => ouvrirFeuille('iso')}>ISO {iso}</button>
@@ -57,10 +61,12 @@ export function Reglage({ r }: { r: Resultat }) {
           </div>
         </div>
         <div>
-          <span>Vitesse</span>
+          <span>{mode === 'B' ? 'Pose' : 'Vitesse'}</span>
           <output aria-label="Vitesse">{auto && c.etat === 'ok' ? `≈${vitesse}` : vitesse}</output>
-          {auto ? (
-            <p>Choisie par le FG-20</p>
+          {peint ? (
+            <p>Le temps de dessiner</p>
+          ) : auto ? (
+            <p>{c.etat === 'poseB' ? 'Trop long pour le mode A' : 'Choisie par le FG-20'}</p>
           ) : (
             <div>
               <button type="button" aria-label="Vitesse plus lente" disabled={i >= OUVERTURES.length - 1} onClick={() => aller(i + 1)}>−</button>
@@ -69,68 +75,119 @@ export function Reglage({ r }: { r: Resultat }) {
           )}
         </div>
       </div>
-      <div className="compensation">
-        <span>Compensation</span>
-        <Seg<Compensation>
-          label="Compensation d’exposition"
-          value={compensation}
-          onChange={setCompensation}
-          options={([0, 1, 2] as const).map((v) => ({ v, label: v ? `+${v} IL` : '0', disabled: silhouette }))}
-        />
-      </div>
-      {r.geste.type !== 'aucun' && (
-        <p className="geste">
-          <Icon name="dial" size={20} />
-          {texteGeste(r.geste, iso, r.biais.compensation ? undefined : cause)}
-        </p>
-      )}
       <div className="synthese">
         <p role="status" className={s.grave ? 'grave' : undefined}>{s.texte}</p>
         {s.action && (
           <button type="button" className={s.grave ? 'btn small alerte' : 'btn small'} onClick={() => agir(s.action!)}>{s.action.label}</button>
         )}
       </div>
+      {!peint && (
+        <div className="compensation">
+          <span>Compensation</span>
+          <Seg<Compensation>
+            label="Compensation d’exposition"
+            value={compensation}
+            onChange={setCompensation}
+            options={([0, 1, 2] as const).map((v) => ({ v, label: v ? `+${v} IL` : '0', disabled: silhouette }))}
+          />
+        </div>
+      )}
+      {r.geste.type !== 'aucun' && (
+        <p className="geste">
+          <Icon name="dial" size={20} />
+          {texteGeste(r.geste, iso, r.biais.compensation ? undefined : cause)}
+        </p>
+      )}
     </section>
   );
 }
 
+const SOMBRE = 5;
+
 /** Le conseil du moment ; toucher ouvre tous les autres. */
 export function Astuce() {
-  const { intentions, nuit, ouvrirFeuille } = useApp();
+  const { intentions, ouvrirFeuille } = useApp();
+  const scene = useScene();
+  const i = intentions[0];
+  const situation = SITUATIONS.find((x) => x.id === i);
   return (
     <button type="button" className="astuce" onClick={() => ouvrirFeuille('conseils')}>
       <span>
-        <b>Pour une plus belle photo</b>
-        {astuce(intentions[0], nuit)}
+        <b>Pour une plus belle photo{deNuit(i) ? ` · ${SITUATIONS.length} situations` : i === 'lightpainting' ? ' · la méthode' : ''}</b>
+        {situation ? <strong>{situation.titre}. </strong> : null}
+        {astuce(i, !!scene && scene.ev < SOMBRE)}
       </span>
       <Icon name="next" size={18} />
     </button>
   );
 }
 
-export function Conseils({ r }: { r: Resultat }) {
+function Liste({ titre, points, ordre }: { titre: string; points: string[]; ordre?: boolean }) {
+  const L = ordre ? 'ol' : 'ul';
+  return (
+    <div className="card">
+      <h3>{titre}</h3>
+      <L>{points.map((x) => <li key={x}>{x}</li>)}</L>
+    </div>
+  );
+}
+
+/** Une situation de nuit s'applique d'un toucher, avec ses réglages pour la lumière mesurée. */
+function Situations({ apres }: { apres?: () => void }) {
+  const e = useEntree();
+  const { intentions, choisirIntention } = useApp();
+  if (!e) return null;
+  return (
+    <div className="idees" role="group" aria-label="Situation">
+      {SITUATIONS.map((x) => {
+        const d = reglageSituation(x.id, e);
+        return (
+          <button
+            key={x.id}
+            type="button"
+            className="idee"
+            aria-pressed={x.id === intentions[0]}
+            onClick={() => {
+              choisirIntention(x.id);
+              apres?.();
+            }}
+          >
+            <b>{x.titre}</b>
+            <span>{x.comment}</span>
+            <span className="depart">
+              <span className="mono">{d.reglage}</span>
+              <span className="muted">{d.trepied ? 'Trépied' : 'Main levée'}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
   const film = useFilm();
+  const iso = useIso();
   const scene = useScene();
-  const { intentions, nuit, ouvrirFeuille } = useApp();
+  const { intentions } = useApp();
+  const nuit = deNuit(intentions[0]);
+  const peint = intentions[0] === 'lightpainting';
   const b = r.biais.total;
-  const duFilm = conseilFilm(film, r.mode);
+  const duFilm = conseilFilm(film, r.mode === 'A' ? 'A' : 'M');
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
   return (
     <div className="col conseils">
-      {nuit && (
-        <button type="button" className="astuce" onClick={() => ouvrirFeuille('guide')}>
-          <Icon name="lune" size={22} color="var(--accent-hover)" />
-          <span>
-            <b>Guide du shooting néons</b>
-            {IDEES.length} photos à faire, matériel et astuces
-          </span>
-          <Icon name="next" size={18} />
-        </button>
+      {nuit && <Situations apres={apres} />}
+      {peint && <Liste titre="La méthode" points={ETAPES_LIGHTPAINTING} ordre />}
+      {peint && <Liste titre="Pour une plus belle photo" points={astucesLightpainting(film)} />}
+      {!nuit && !peint && (
+        <div className="card">
+          <h3>Pour une plus belle photo</h3>
+          <p>{astuce(intentions[0], !!scene && scene.ev < SOMBRE)}</p>
+        </div>
       )}
-      <div className="card">
-        <h3>Pour une plus belle photo</h3>
-        <p>{astuce(intentions[0], nuit)}</p>
-      </div>
+      {nuit && <Liste titre="Pour une plus belle photo" points={surPlace(film)} />}
+      {nuit && <Liste titre="Matériel" points={materielNuit(film, iso)} />}
       {r.avertissements.map((a) => (
         <Warn key={a.code} niveau={a.niveau}>{a.message}</Warn>
       ))}
@@ -142,10 +199,12 @@ export function Conseils({ r }: { r: Resultat }) {
           {Math.abs(b) > 0.01 && `, exposition ajustée de ${formatIL(b)} IL`}.
         </p>
       </div>
-      <div className="card">
-        <h3>{film.nom}</h3>
-        <p>{duFilm}</p>
-      </div>
+      {!peint && (
+        <div className="card">
+          <h3>{film.nom}</h3>
+          <p>{duFilm}</p>
+        </div>
+      )}
       {r.conseils
         .filter((x) => x !== duFilm)
         .map((x) => (
@@ -165,59 +224,6 @@ export function Conseils({ r }: { r: Resultat }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** Shooting de nuit : avant la photo, des points de départ ; dans les réglages, chaque idée s'applique d'un toucher. */
-export function GuideNeons({ applicable }: { applicable?: boolean }) {
-  const film = useFilm();
-  const iso = useIso();
-  const { mode, choisirIntention, setMainLevee, retour } = useApp();
-  const liste = (titre: string, points: string[]) => (
-    <div className="card">
-      <h3>{titre}</h3>
-      <ul>{points.map((x) => <li key={x}>{x}</li>)}</ul>
-    </div>
-  );
-  return (
-    <div className="col conseils guide">
-      <p className="muted">
-        {applicable ? 'Touchez une idée pour l’appliquer à votre photo.' : `Points de départ pour ${film.nom} à ISO ${iso}. La photo de la scène les affinera.`}
-      </p>
-      <div className="idees">
-        {IDEES.map((i) => {
-          const d = departIdee(i, film, iso, mode);
-          const texte = (
-            <>
-              <b>{i.titre}</b>
-              <span>{i.comment}</span>
-              <span className="depart">
-                {!applicable && <span className="mono">{d.reglage}</span>}
-                {d.trepied && <span className="muted">Trépied</span>}
-              </span>
-            </>
-          );
-          return applicable ? (
-            <button
-              key={i.titre}
-              type="button"
-              className="idee"
-              onClick={() => {
-                choisirIntention(i.intention);
-                setMainLevee(i.mainLevee);
-                retour();
-              }}
-            >
-              {texte}
-            </button>
-          ) : (
-            <div key={i.titre} className="idee">{texte}</div>
-          );
-        })}
-      </div>
-      {liste('Avant de partir', preparation(film, iso))}
-      {liste('Sur place', surPlace(film))}
     </div>
   );
 }

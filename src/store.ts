@@ -2,17 +2,16 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { db, type Pellicule } from './db';
 import type { Compensation, Mode } from './domain/compensation';
-import { calculer, type Impose, type Intention, type Resultat } from './domain/exposure';
+import { calculer, type Entree, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
-import { estNuit, LUMIERES_NUIT } from './domain/nuit';
-import { CHOIX_INTENTION, CHOIX_NUIT } from './domain/synthese';
+import { deNuit, estNuit, LUMIERES_NUIT, poseVoulue, SITUATIONS_NUIT, trepiedVoulu } from './domain/nuit';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
 import { glisser } from './lib/glisse';
 import type { PhotoAnalysee } from './lib/image';
 
 export type Etape = 'albums' | 'nom' | 'film' | 'album' | 'photo' | 'reglages';
-export type Feuille = '' | 'iso' | 'conseils' | 'lumiere' | 'image' | 'vue' | 'renommer' | 'guide';
+export type Feuille = '' | 'iso' | 'conseils' | 'lumiere' | 'image' | 'vue' | 'renommer';
 
 interface Etat {
   etape: Etape;
@@ -28,9 +27,9 @@ interface Etat {
   intentions: Intention[];
   mainLevee: boolean;
   impose: Impose;
-  /** scène de nuit : reconnue dans la photo, modifiable d'un toucher */
-  nuit: boolean;
   mode: Mode;
+  /** mode à reprendre en quittant le mode B */
+  modeAvant: Mode;
   /** remise à zéro à chaque nouvelle photo */
   compensation: Compensation;
   filtreId: string;
@@ -51,7 +50,6 @@ interface Etat {
   choisirIntention: (i: Intention | null) => void;
   setMainLevee: (v: boolean) => void;
   imposer: (i: Impose) => void;
-  setNuit: (n: boolean) => void;
   setMode: (m: Mode) => void;
   setCompensation: (c: Compensation) => void;
   setFiltre: (id: string) => void;
@@ -86,10 +84,24 @@ function photoDeNuit(p: PhotoAnalysee | null): boolean {
   return estNuit({ ev: p.ev100Exif + p.correctionIL, heure: new Date(p.date).getHours(), hautes: p.hautesLumieres, ombres: p.ombres });
 }
 
-/** Jour ↔ nuit : un résultat souhaité absent de l'autre liste revient à « Équilibré ». */
-function passer(nuit: boolean, intentions: Intention[]) {
-  const liste = nuit ? CHOIX_NUIT : CHOIX_INTENTION;
-  return { nuit, intentions: intentions.filter((i) => liste.some((x) => x.id === i)) };
+/** Un résultat souhaité entraîne le mode B et le trépied s'il en a besoin, et les rend en partant. */
+function choisir(i: Intention | null, s: Etat) {
+  const avant = s.intentions[0];
+  const mode = poseVoulue(i) ? 'B' : poseVoulue(avant) && s.mode === 'B' ? s.modeAvant : s.mode;
+  return {
+    intentions: i ? [i] : [],
+    mode,
+    modeAvant: s.mode === 'B' ? s.modeAvant : s.mode,
+    mainLevee: trepiedVoulu(i) ? false : trepiedVoulu(avant) ? true : s.mainLevee,
+  };
+}
+
+/** Nuit reconnue : « Nuit et lumière » se choisit seul. En pleine lumière, il s'efface. */
+function apresLumiere(ev: number | null, nuit: boolean, s: Etat) {
+  const i = s.intentions[0];
+  if (nuit && !deNuit(i) && i !== 'lightpainting') return choisir(SITUATIONS_NUIT[0], s);
+  if (ev !== null && ev >= 11 && deNuit(i)) return choisir(null, s);
+  return {};
 }
 
 export const useApp = create<Etat>()(
@@ -106,8 +118,8 @@ export const useApp = create<Etat>()(
       intentions: [],
       mainLevee: true,
       impose: null,
-      nuit: false,
       mode: 'M',
+      modeAvant: 'M',
       compensation: 0,
       filtreId: 'aucun',
       pelliculeId: null,
@@ -138,20 +150,24 @@ export const useApp = create<Etat>()(
       },
       setNomNeuf: (nomNeuf) => set({ nomNeuf }),
       // sans EXIF, « auto » ne donne aucune lumière : l'écran demande de la choisir
-      setPhoto: (photo) => set({ photo, impose: null, compensation: 0, lumiere: 'auto', ...passer(photoDeNuit(photo), get().intentions) }),
+      setPhoto: (photo) => set({ photo, impose: null, compensation: 0, lumiere: 'auto', ...apresLumiere(photo?.ev100Exif == null ? null : photo.ev100Exif + photo.correctionIL, photoDeNuit(photo), get()) }),
       setLumiere: (lumiere) =>
-        set({ lumiere, impose: null, ...passer(lumiere === 'auto' ? photoDeNuit(get().photo) : LUMIERES_NUIT.includes(lumiere), get().intentions) }),
-      setNuit: (nuit) => set({ impose: null, ...passer(nuit, get().intentions) }),
+        set({ lumiere, impose: null, ...apresLumiere(sceneDepuis(get().photo, lumiere)?.ev ?? null, lumiere === 'auto' ? photoDeNuit(get().photo) : LUMIERES_NUIT.includes(lumiere), get()) }),
       setIso: (iso) => {
         set({ iso, impose: null });
         const id = get().pelliculeId;
         if (id) void db.pellicules.update(id, { iso });
       },
       ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f] }),
-      choisirIntention: (i) => set({ intentions: i ? [i] : [], impose: null, ...(i === 'silhouette' && { compensation: 0 as const }), ...(i === 'trainees' && { mainLevee: false }) }),
+      choisirIntention: (i) => set({ impose: null, ...choisir(i, get()), ...((i === 'silhouette' || i === 'lightpainting') && { compensation: 0 as const }) }),
       setMainLevee: (mainLevee) => set({ mainLevee, impose: null }),
       imposer: (impose) => set({ impose }),
-      setMode: (mode) => set({ mode }),
+      setMode: (mode) => {
+        const avant = get().mode;
+        if (mode === avant) return;
+        const enB = mode === 'B';
+        set({ mode, ...(enB && { modeAvant: avant, mainLevee: false }), ...((enB || avant === 'B') && { impose: null }) });
+      },
       setCompensation: (compensation) => set({ compensation }),
       setFiltre: (filtreId) => set({ filtreId, impose: null }),
       ouvrirAlbum: (p) =>
@@ -222,14 +238,15 @@ export function useScene(): Scene | null {
   return sceneDepuis(photo, lumiere);
 }
 
-export function useResultat(): Resultat | null {
+/** Tout ce que le moteur doit savoir, null tant que la lumière est inconnue. */
+export function useEntree(): Entree | null {
   const scene = useScene();
   const film = useFilm();
   const iso = useIso();
   const s = useApp();
   if (!scene) return null;
   const filtre = FILTRES.find((f) => f.id === s.filtreId) ?? FILTRES[0];
-  return calculer({
+  return {
     evScene: scene.ev,
     film,
     push: ecartIso(film, iso),
@@ -240,8 +257,12 @@ export function useResultat(): Resultat | null {
     contraste: s.photo?.contraste,
     mode: s.mode,
     compensation: s.compensation,
-    nuit: s.nuit,
-  });
+  };
+}
+
+export function useResultat(): Resultat | null {
+  const e = useEntree();
+  return e && calculer(e);
 }
 
 export function formatEV(ev: number): string {

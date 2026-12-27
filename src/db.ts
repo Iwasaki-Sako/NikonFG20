@@ -28,7 +28,7 @@ export interface Vue {
   ouverture: string;
   vitesse: string;
   /** absents sur les vues notées avant le mode A */
-  mode?: 'A' | 'M';
+  mode?: 'A' | 'M' | 'B';
   compensation?: number;
   evScene: number;
   intentions: string[];
