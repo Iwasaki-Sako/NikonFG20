@@ -1,7 +1,10 @@
-// Ce que l'appli montre une fois « Nuit et lumière » ou « Lightpainting » choisi : situations, matériel, gestes.
-import { calculer, formatVitesse, LIBELLES_INTENTION, type Entree, type Intention } from './exposure';
+// Ce que l'appli montre une fois « Nuit et lumière » ou « Lightpainting » ou « Filé » choisi : situations, matériel, gestes.
+import { calculer, formatVitesse, LIBELLES_INTENTION, type Entree, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
+import { cibleFile, distanceFile, SUJETS_FILE } from './file';
+import { zoneNette } from './lens';
 import { EFFETS_LUMIERE, SITUATIONS_NUIT, trepiedVoulu, poseVoulue } from './nuit';
+import { LIBELLES_LUMIERE, PRESETS_IL } from './presets';
 
 export interface Situation {
   id: Intention;
@@ -164,3 +167,104 @@ export function astucesLightpainting(film: Film, lampe: boolean): string[] {
     lampe ? 'Faites trois essais : 5, 10 et 15 secondes de dessin.' : 'Doublez les vues qui comptent avec une pose deux fois plus longue.',
   ];
 }
+
+const SUJETS_TEXTES: Partial<Record<Intention, Omit<Situation, 'id'>>> = {
+  file: { titre: 'Voiture, vélo, scooter', comment: 'À 8 ou 10 m de la voie : plus près, une voiture remplit déjà le cadre.' },
+  filePassant: { titre: 'Passant, coureur', comment: 'À 5 m environ. Il avance lentement : la vitesse doit l’être aussi.' },
+  fileRapide: { titre: 'Moto, voiture rapide', comment: 'À 12 m ou plus : de près, le suivi devient trop brusque.' },
+};
+export const SUJETS: Situation[] = SUJETS_FILE.map((id) => ({ id, ...SUJETS_TEXTES[id]! }));
+
+export interface Moment {
+  nuit: boolean;
+  titre: string;
+  /** réglages de départ pour les lumières courantes, avec ce film */
+  reperes: { lumiere: string; reglage: string; note?: string }[];
+  points: string[];
+}
+
+/** Les deux cas du filé, celui de la lumière mesurée en premier. */
+export function momentsFile(id: Intention, e: Entree, nuitDabord: boolean): Moment[] {
+  const { film } = e;
+  const reperes = (l: ('soleil' | 'nuages' | 'ombre' | 'neons' | 'rueVive' | 'rue')[]) =>
+    l.map((x) => {
+      const r = calculer({ ...e, evScene: PRESETS_IL[x], intentions: [id], mode: 'M', impose: null, compensation: 0 });
+      const nd = r.avertissements.find((a) => a.code === 'fileTropClair')?.message.match(/ND\d+/)?.[0];
+      const sombre = r.avertissements.some((a) => a.code === 'fileTropSombre');
+      return { lumiere: LIBELLES_LUMIERE[x].replace(/^Nuit, (.)/, (_, c: string) => c.toUpperCase()), reglage: `${r.couple.ouverture.label} · ${formatVitesse(r.couple)}`, note: nd ? `filtre ${nd}` : sombre ? 'trop sombre' : undefined };
+    });
+  const jour: Moment = {
+    nuit: false,
+    titre: 'De jour',
+    reperes: reperes(['soleil', 'nuages', 'ombre']),
+    points: [
+      'Il y a souvent trop de lumière : fermez à f/16 ou f/22, puis passez à la vitesse au-dessus si besoin.',
+      'Ombre, ciel couvert ou fin de journée : la vitesse lente devient facile à obtenir.',
+      'Cherchez un fond varié et coloré, comme des arbres, des vitrines ou des affiches. Un mur uni ne montre pas l’effet.',
+      'Gardez le soleil dans votre dos ou sur le côté, pour éclairer le flanc du sujet.',
+    ],
+  };
+  const nuit: Moment = {
+    nuit: true,
+    titre: 'De nuit',
+    reperes: reperes(['neons', 'rueVive', 'rue']),
+    points: [
+      'Visez un fond d’enseignes et de vitrines : leurs lumières s’étirent en rubans.',
+      'Déclenchez quand le sujet passe sous un lampadaire ou devant une vitrine. Ailleurs, il restera noir.',
+      'Mesurez la route sans phares ni enseignes dans le viseur, puis gardez ces valeurs en manuel.',
+      'À grande ouverture, la zone nette est courte : soignez la mise au point.',
+      ...(film.halos ? ['Les phares et les néons auront un halo rouge : c’est la signature de ce film.'] : []),
+    ],
+  };
+  return nuitDabord ? [nuit, jour] : [jour, nuit];
+}
+
+const metres = (x: number) => `${(x < 10 ? x.toFixed(1) : x.toFixed(0)).replace('.', ',').replace(/,0$/, '')} m`;
+
+/** Nombre gravé sur la molette pour chaque indice de vitesse. */
+const NOMBRE_VITESSE: Record<number, number> = { 4: 15, 5: 30, 6: 60, 7: 125 };
+
+/** Gestes sur le FG-20 pour obtenir ces réglages à l'aiguille du viseur. */
+export function reglerFile(id: Intention, r: Resultat, nuit: boolean): string[] {
+  const o = r.couple.ouverture;
+  // lumière hors de portée : on part quand même de la vitesse visée
+  const cible = cibleFile(id);
+  const tv = r.couple.tv > cible + 1 || r.couple.tv < 4 ? cible : r.couple.tv;
+  const v = NOMBRE_VITESSE[tv];
+  const viser = `Visez la route, pressez légèrement le déclencheur, puis tournez la bague d’ouverture jusqu’à ce que l’aiguille du viseur arrive sur ${v}. Partez de ${o.label}.`;
+  return [
+    ...(r.mode === 'A'
+      ? [`Molette sur A. ${viser}`, 'Des phares ou une carrosserie noire peuvent changer la vitesse pendant le suivi : en manuel, elle ne bouge plus.']
+      : [`Molette des vitesses sur ${v}.`, viser]),
+    `Aiguille du côté de 1000 : trop de lumière, fermez vers f/22. De l’autre côté : pas assez, ouvrez vers f/1.8.`,
+    nuit
+      ? 'À f/1.8 et toujours pas assez de lumière : descendez jusqu’à 15, pas plus bas.'
+      : 'À f/22 et toujours trop de lumière : montez d’un cran de vitesse. Le fond filera un peu moins.',
+  ];
+}
+
+export function pointFile(id: Intention, r: Resultat): string[] {
+  const d = distanceFile(id);
+  const { pres, loin } = zoneNette(r.couple.ouverture.n, d);
+  return [
+    `Restez à l’abri, à ${d} m environ de la trajectoire. Le sujet doit passer de profil, jamais venir vers vous.`,
+    'Faites le point à l’avance sur le sol, là où il passera, puis ne touchez plus la bague.',
+    `À ${r.couple.ouverture.label} et ${d} m, tout est net de ${metres(pres)} ${loin === Infinity ? 'à l’infini' : `à ${metres(loin)}`}.`,
+    'Laissez de l’espace devant le sujet, du côté où il va.',
+  ];
+}
+
+export function gesteFile(id: Intention): string[] {
+  const t = cibleFile(id);
+  const v = (k: number) => `1/${NOMBRE_VITESSE[k]}`;
+  return [
+    'Pieds tournés vers l’endroit où vous déclencherez, coudes serrés. Tournez le buste, pas les bras.',
+    'Suivez le sujet dès qu’il arrive, en gardant le même détail au centre : une portière, un casque.',
+    'Déclenchez en douceur quand il passe devant vous, et continuez de le suivre après le clic.',
+    `Sujet flou ? Essayez ${v(t + 1)}. Fond trop net ? ${t > 4 ? `Descendez à ${v(t - 1)}` : 'Rapprochez-vous un peu'}.`,
+    'Prévoyez quatre ou cinq passages : tout le monde en rate.',
+  ];
+}
+
+/** Espaces insécables : pas de « : » ni d'unité seule en début de ligne. */
+export const insecable = (t: string) => t.replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (m|s|cm|IL)\b/g, '$1\u00a0$2');

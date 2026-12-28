@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { creerAlbum, exporterTableau, FicheVue, ListeVues, nomAlbum, noterVue, restaurerFichier, sauvegarder, supprimerAlbum, useLive, usePellicule } from './components/carnet';
 import { BoutonIris } from './components/iris';
 import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
-import { Astuce, Conseils, Reglage } from './components/reglages';
+import { Astuce, Conseils, Reglage, titreConseils, useFileDeNuit } from './components/reglages';
 import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
 import type { Film } from './domain/films';
-import { deLightpainting, deNuit } from './domain/nuit';
+import { deFile } from './domain/file';
 import { FILTRES, lumiereCourte } from './domain/presets';
 import { formatEV, tousLesFilms, useApp, useFilm, useIso, useResultat, useScene } from './store';
 
@@ -262,6 +262,7 @@ export function Reglages() {
   const wide = useWide();
   const r = useResultat();
   const scene = useScene();
+  const nuitFile = useFileDeNuit();
   const { photo, lumiere, intentions, filtreId, feuille, ouvrirFeuille, retour, retourAlbum } = useApp();
   const { prochain } = usePellicule();
   const enCours = useRef(false);
@@ -324,7 +325,7 @@ export function Reglages() {
           <div className="col">
             {r && (
               <>
-                <h2 className="h2">Conseils</h2>
+                <h2 className="h2">{deFile(intentions[0]) ? titreConseils(intentions[0], nuitFile) : 'Conseils'}</h2>
                 <Conseils r={r} />
               </>
             )}
@@ -332,7 +333,7 @@ export function Reglages() {
         )}
       </div>
       {feuille === 'iso' && <Panneau titre="ISO pour toute la pellicule"><ChoixIso /></Panneau>}
-      {feuille === 'conseils' && r && <Panneau titre={deNuit(intentions[0]) ? 'Nuit et lumière' : deLightpainting(intentions[0]) ? 'Lightpainting' : 'Conseils'}><Conseils r={r} apres={retour} /></Panneau>}
+      {feuille === 'conseils' && r && <Panneau titre={titreConseils(intentions[0], nuitFile)}><Conseils r={r} apres={retour} /></Panneau>}
       {feuille === 'lumiere' && <Panneau titre="Lumière sur place"><ChoixLumiere apres={retour} /></Panneau>}
       {feuille === 'image' && <Panneau titre="Photo"><PhotoEnGrand /></Panneau>}
     </main>

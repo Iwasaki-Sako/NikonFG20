@@ -483,6 +483,54 @@ test('prendre une photo : l’iris du logo s’ouvre, puis l’appareil photo', 
   await expect(page.getByAltText('Photo de la scène')).toBeVisible();
 });
 
+test('filé : jour et nuit reconnus, sujets, réglages du FG-20', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Shibuya', /CineStill 800T/);
+  const n = page.viewportSize()!.width;
+  const ouvrir = () => (estDeplie(page) ? Promise.resolve() : page.locator('.astuce').click());
+  const fermer = async () => {
+    if (!estDeplie(page)) await page.goBack();
+  };
+  const lumiere = async (nom: RegExp) => {
+    await page.locator('.sur-photo').click();
+    await bouton(page, nom).click();
+  };
+  const sujets = page.getByRole('group', { name: 'Sujet' });
+  const moments = page.locator('.moment');
+  await importer(page, await jpeg(page, true));
+  await lumiere(/^Nuit, rue animée/);
+  await bouton(page, 'Filé', true).click();
+  // plié, les conseils s'ouvrent d'eux-mêmes
+  await expect(page.getByRole('heading', { name: 'Filé de nuit' })).toBeVisible();
+  await expect(sujets.getByRole('button')).toHaveCount(3);
+  await expect(sujets.getByRole('button', { name: /Voiture, vélo/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(moments.first()).toContainText('De nuit');
+  await expect(moments.first()).toContainText('Votre lumière');
+  await expect(moments.last()).toContainText('De jour');
+  await expect(page.getByText('Molette des vitesses sur 30.')).toBeVisible();
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/file-nuit-${n}.png` });
+  await page.getByRole('heading', { name: 'Le geste' }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `test-results/file-suite-${n}.png` });
+  await sujets.getByRole('button', { name: /Passant/ }).click();
+  await expect(page.getByText('Molette des vitesses sur 15.')).toBeVisible();
+  await fermer();
+  await expect(bouton(page, 'Filé', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(sortie(page, 'Vitesse')).toHaveText('1/15');
+  await expect(page.locator('.synthese')).toContainText('déclenchez sans arrêter');
+  await page.screenshot({ path: `test-results/file-reglage-${n}.png` });
+  // de jour : le choix reste, les conseils changent
+  await lumiere(/^Plein soleil/);
+  await expect(bouton(page, 'Filé', true)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.synthese')).toContainText('filtre ND');
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/file-jour-${n}.png` });
+  await ouvrir();
+  await expect(page.getByRole('heading', { name: 'Filé de jour' })).toBeVisible();
+  await expect(moments.first()).toContainText('De jour');
+  await fermer();
+});
+
 test('page défilée : l’en-tête et « Noter la vue » restent visibles', async ({ page }) => {
   await jusquAuxReglages(page);
   await page.evaluate(() => window.scrollTo(0, 9999));

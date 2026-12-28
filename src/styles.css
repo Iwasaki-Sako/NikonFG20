@@ -245,6 +245,16 @@ textarea.field { resize: vertical; line-height: 1.45; }
 .idee > span { color: var(--text-2); }
 .idee .depart { display: flex; gap: 12px; align-items: baseline; }
 .idee .depart .mono { font-size: 15px; font-weight: 700; color: var(--accent-hover); }
+/* filé : les conseils du jour et de la nuit, ceux du moment en ambre */
+.conseils .moment.actuel { border: 1.5px solid var(--accent); background: var(--accent-surface); }
+.moment h3 { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.moment h3 span { padding: 3px 10px; border-radius: 12px; background: var(--accent); color: #17140d; font-size: 12px; font-weight: 600; }
+.moment dl { margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.moment dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.moment dt { color: var(--text-2); }
+.moment dd { margin: 0; text-align: right; }
+.moment dd .mono { font-weight: 700; color: var(--accent-hover); white-space: nowrap; }
+.moment dd small { display: block; font-size: 12px; color: var(--text-2); }
 .conseils ul, .conseils ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.4; }
 .conseils { gap: 10px; }
 .conseils h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--accent-hover); }

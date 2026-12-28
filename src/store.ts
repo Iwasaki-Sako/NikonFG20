@@ -5,6 +5,7 @@ import type { Compensation, Mode } from './domain/compensation';
 import { calculer, type Entree, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
+import { deFile } from './domain/file';
 import { aLaLampe, deLightpainting, deNuit, estNuit, LUMIERES_NUIT, poseVoulue, SITUATIONS_NUIT, trepiedVoulu } from './domain/nuit';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
 import { glisser } from './lib/glisse';
@@ -87,9 +88,9 @@ function photoDeNuit(p: PhotoAnalysee | null): boolean {
 /** Un résultat souhaité entraîne le mode B et le trépied s'il en a besoin, et les rend en partant. */
 function choisir(i: Intention | null, s: Etat) {
   const avant = s.intentions[0];
-  // « Lumières qui dansent » se fait à la main, jamais en B
+  // « Lumières qui dansent » se fait à la main, jamais en B ; un filé non plus
   const danse = i === 'lpDanse';
-  const mode = poseVoulue(i) ? 'B' : (danse || poseVoulue(avant)) && s.mode === 'B' ? s.modeAvant : s.mode;
+  const mode = poseVoulue(i) ? 'B' : (danse || deFile(i) || poseVoulue(avant)) && s.mode === 'B' ? s.modeAvant : s.mode;
   return {
     intentions: i ? [i] : [],
     mode,
@@ -98,10 +99,10 @@ function choisir(i: Intention | null, s: Etat) {
   };
 }
 
-/** Nuit reconnue : « Nuit et lumière » se choisit seul. En pleine lumière, il s'efface. */
+/** Nuit reconnue : « Nuit et lumière » se choisit seul, sauf si un effet possible la nuit est déjà choisi. En pleine lumière, il s'efface. */
 function apresLumiere(ev: number | null, nuit: boolean, s: Etat) {
   const i = s.intentions[0];
-  if (nuit && !deNuit(i) && !deLightpainting(i)) return choisir(SITUATIONS_NUIT[0], s);
+  if (nuit && !deNuit(i) && !deLightpainting(i) && !deFile(i)) return choisir(SITUATIONS_NUIT[0], s);
   if (ev !== null && ev >= 11 && deNuit(i)) return choisir(null, s);
   return {};
 }

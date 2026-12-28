@@ -1,5 +1,6 @@
 // Moteur d'exposition — fonctions pures, sans DOM.
 import { ISO_MAX, TV_MAX, TV_MIN, VITESSES, vitesseParTv, type Vitesse } from './camera';
+import { cibleFile, deFile } from './file';
 import { aLaLampe, correctionNeons, deLightpainting, deNuit } from './nuit';
 import { OBJECTIF, tvMainLevee, type Ouverture } from './lens';
 import { gesteCompensation, type Compensation, type Geste, type Mode } from './compensation';
@@ -47,6 +48,8 @@ export type Intention =
   | 'toutNet'
   | 'figer'
   | 'file'
+  | 'filePassant'
+  | 'fileRapide'
   | 'silhouette'
   | 'ombres'
   | 'ciel'
@@ -71,7 +74,9 @@ export const LIBELLES_INTENTION: Record<Intention, string> = {
   fondFlou: 'Fond flou',
   toutNet: 'Tout net',
   figer: 'Figer le mouvement',
-  file: 'Filé / flou de bougé',
+  file: 'Filé',
+  filePassant: 'Filé, passant',
+  fileRapide: 'Filé, sujet rapide',
   silhouette: 'Silhouette en contre-jour',
   ombres: 'Détail dans les ombres',
   ciel: 'Ciel préservé',
@@ -98,6 +103,8 @@ export const ORDRE_INTENTIONS: Intention[] = [
   'toutNet',
   'figer',
   'file',
+  'filePassant',
+  'fileRapide',
   'silhouette',
   'ombres',
   'ciel',
@@ -119,6 +126,8 @@ export const ORDRE_INTENTIONS: Intention[] = [
   'lpDanse',
 ];
 
+const VITESSE_FILE: Record<number, number> = { 4: 15, 5: 30, 6: 60 };
+
 type Strategie = 'fondFlou' | 'toutNet' | 'figer' | 'file' | 'neons' | 'mouvement' | 'trainees' | 'portrait' | 'neonGros' | 'ruelle' | 'lightpainting' | 'pose' | 'danse' | 'aucune';
 const PRIORITE: Strategie[] = ['lightpainting', 'trainees', 'mouvement', 'neonGros', 'ruelle', 'neons', 'portrait', 'figer', 'file', 'fondFlou', 'toutNet'];
 
@@ -129,6 +138,7 @@ export function strategiePrincipale(intentions: Intention[]): Strategie {
   if (intentions.includes('lpDanse')) return 'danse';
   // une vitrine et un reflet s'exposent comme une enseigne vue de loin
   if (intentions.includes('vitrine') || intentions.includes('reflets')) return 'neons';
+  if (intentions.some(deFile)) return 'file';
   for (const s of PRIORITE) if (intentions.includes(s as Intention)) return s;
   return 'aucune';
 }
@@ -309,7 +319,7 @@ interface Choix {
   note?: string;
 }
 
-function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, paysageLointain: boolean): Choix {
+function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, paysageLointain: boolean, cible = cibleFile()): Choix {
   const tous = ouverturesTriees();
   const c = (o: Ouverture) => couplePourOuverture(o, ev, film);
   const tvMin = mainLevee ? tvMainLevee(OBJECTIF.focale) : TV_MIN;
@@ -340,17 +350,8 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
     }
 
     case 'file': {
-      // viser 1/30 puis 1/15
-      let best = tous[tous.length - 1];
-      let score = Infinity;
-      for (const o of tous) {
-        const k = c(o);
-        const s = k.tv === 5 ? 0 : k.tv === 4 ? 1 : 2 + Math.abs(k.tvIdeal - 4.5);
-        if (s < score - EPS || (Math.abs(s - score) < EPS && o.av > best.av)) {
-          best = o;
-          score = s;
-        }
-      }
+      const score = (o: Ouverture) => (c(o).tv === cible ? 0 : 1 + Math.abs(c(o).tvIdeal - cible));
+      const best = tous.reduce((a, b) => (score(b) < score(a) - EPS || (Math.abs(score(b) - score(a)) < EPS && b.av > a.av) ? b : a));
       return { ouverture: best };
     }
 
@@ -553,7 +554,7 @@ export function calculer(e: Entree): Resultat {
   const peint = strategie === 'lightpainting';
   const effet = intentions.find(deLightpainting);
   const enPose = (o: Ouverture) => couplePourOuverture(o, ev, film, enB);
-  let choix = choisir(strategie, ev, film, mainLevee, e.paysageLointain ?? false);
+  let choix = choisir(strategie, ev, film, mainLevee, e.paysageLointain ?? false, cibleFile(intentions.find(deFile)));
   if (auto && biais.compensation && (strategie === 'aucune' || strategie === 'toutNet')) {
     // comme sur le boîtier : compenser change la vitesse, pas l'ouverture, tant que la main levée le permet
     const avant = choisir(strategie, ev + biais.compensation, film, mainLevee, e.paysageLointain ?? false);
@@ -632,13 +633,14 @@ export function calculer(e: Entree): Resultat {
       message: 'Scène trop contrastée pour une diapo : ombres noires ou hautes lumières brûlées. Mesurez sur la partie claire importante et doublez la vue à ±1/2 IL.',
     });
   }
-  // filé et mouvement : la vitesse lente est voulue, jusqu'à 1/15
-  const lentVoulu = !impose && (strategie === 'file' || strategie === 'mouvement');
+  // la vitesse lente est voulue, jusqu'à 1/15
+  const lentVoulu = !impose && strategie === 'mouvement';
+  const suivi = strategie === 'file';
   const danse = strategie === 'danse';
   if (danse && couple.tv > 2) {
     av.push({ code: 'danseTropClair', niveau: 'warn', message: `Trop de lumière pour que les lumières dansent : visez 1/4 s ou plus lent, avec un filtre ND${ndPour(ev - 9, 1)} à f/22.` });
   }
-  if (mainLevee && !enB && !peint && !danse && couple.etat !== 'tropRapide' && couple.tv < (lentVoulu ? 4 : tvMain)) {
+  if (mainLevee && !enB && !peint && !danse && !suivi && couple.etat !== 'tropRapide' && couple.tv < (lentVoulu ? 4 : tvMain)) {
     const plusLarge = ouverturesTriees().find((o) => couplePourOuverture(o, ev, film).tv >= tvMain);
     const pistes = [
       plusLarge && plusLarge.av < couple.ouverture.av ? `ouvrez à ${plusLarge.label}` : null,
@@ -674,19 +676,27 @@ export function calculer(e: Entree): Resultat {
       message: `Pas assez de lumière pour 1/500 : le mouvement rapide risque d’être flou. ${pisteIso(film, isoEff) ? `Solution : ${pisteIso(film, isoEff)}.` : 'Ce film ne permet pas de monter l’ISO : acceptez un léger flou.'}`,
     });
   }
-  if (strategie === 'file' && mainLevee) {
-    av.push({
-      code: 'fileMain',
-      niveau: 'info',
-      message: 'Filé à main levée : accompagnez le sujet d’un mouvement fluide, ou posez-vous sur un appui.',
-    });
-  }
-  if (strategie === 'file' && couple.tv > 5) {
-    av.push({
-      code: 'fileTropClair',
-      niveau: 'warn',
-      message: `Trop de lumière pour descendre à 1/30 même à f/22 : un filtre ND${ndPour(ev - 9, 5)} est nécessaire.`,
-    });
+  if (suivi) {
+    const cible = cibleFile(intentions.find(deFile));
+    const v = formatVitesse(couple);
+    if (couple.tv > cible + 1) {
+      const ferme = couple.ouverture.av < 9;
+      av.push({
+        code: ferme ? 'fileTropRapide' : 'fileTropClair',
+        niveau: 'warn',
+        message: ferme
+          ? `${v} est trop rapide pour un filé : le fond restera net. Fermez l’ouverture pour descendre vers 1/${VITESSE_FILE[cible]}.`
+          : `Trop de lumière pour un filé à 1/${VITESSE_FILE[cible]} : même à f/22, il faudrait ${v}. Vissez un filtre ND${ndPour(ev - 9, cible)}, ou attendez l’ombre ou la fin de journée.`,
+      });
+    }
+    if (couple.tv < 4) {
+      const iso = pisteIso(film, isoEff);
+      av.push({
+        code: 'fileTropSombre',
+        niveau: 'warn',
+        message: `${v} est trop lent pour garder le sujet net en le suivant. ${couple.ouverture.n > 1.8 ? 'Ouvrez davantage' : `Cherchez une rue mieux éclairée${iso ? `, ou ${iso}` : ''}`}.`,
+      });
+    }
   }
   if (strategie === 'mouvement' && couple.tv > 5) {
     av.push({ code: 'mouvementTropClair', niveau: 'warn', message: `Trop de lumière pour un flou de mouvement : un filtre ND${ndPour(ev - 9, 4)} est nécessaire à f/22.` });
@@ -805,7 +815,7 @@ function expliquer(s: Strategie, c: Couple, note: string | undefined, mainLevee:
     case 'figer':
       return c.tv >= 9 ? `${v} fige le mouvement ; ${o} laisse entrer assez de lumière.` : `${v} est la vitesse la plus rapide possible ici.`;
     case 'file':
-      return `${v} laisse le mouvement filer ; ${o} compense la lumière.`;
+      return `${v} étire le fond pendant que vous suivez le sujet ; ${o} compense la lumière.`;
     case 'neons':
       return `Exposé pour les enseignes : leurs couleurs restent denses et le ciel reste noir. ${v} à ${o}.`;
     case 'neonGros':

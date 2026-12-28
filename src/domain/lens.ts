@@ -40,3 +40,10 @@ export const OBJECTIF = NIKKOR_50_18;
 export function tvMainLevee(focale: number): number {
   return Math.ceil(Math.log2(focale));
 }
+
+/** Zone nette en mètres pour une mise au point à `m` mètres (cercle de confusion 0,03 mm) ; loin = Infinity au-delà de l'hyperfocale. */
+export function zoneNette(n: number, m: number, focale = OBJECTIF.focale): { pres: number; loin: number } {
+  const h = ((focale * focale) / (n * 0.03) + focale) / 1000;
+  const f = focale / 1000;
+  return { pres: (m * (h - f)) / (h + m - 2 * f), loin: m >= h ? Infinity : (m * (h - f)) / (h - m) };
+}

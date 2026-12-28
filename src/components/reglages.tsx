@@ -1,9 +1,10 @@
 import { texteGeste, type Compensation, type Mode } from '../domain/compensation';
-import { formatIL, formatVitesse, type Resultat } from '../domain/exposure';
+import { formatIL, formatVitesse, type Intention, type Resultat } from '../domain/exposure';
+import { deFile, fileDeNuit } from '../domain/file';
 import { conseilFilm } from '../domain/films';
 import { OBJECTIF } from '../domain/lens';
 import { aLaLampe, deLightpainting, deNuit } from '../domain/nuit';
-import { astucesLightpainting, EFFETS, materielNuit, reglageSituation, SITUATIONS, surPlace, type Situation } from '../domain/shooting';
+import { astucesLightpainting, EFFETS, gesteFile, insecable, materielNuit, momentsFile, pointFile, reglageSituation, reglerFile, SITUATIONS, SUJETS, surPlace, type Situation } from '../domain/shooting';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
 import { formatEV, useApp, useEntree, useFilm, useIso, useScene } from '../store';
 import { usePellicule } from './carnet';
@@ -104,30 +105,82 @@ export function Reglage({ r }: { r: Resultat }) {
 
 const SOMBRE = 5;
 
+/** Un filé se prépare autrement le jour et la nuit : lequel des deux, pour la lumière actuelle ? */
+export function useFileDeNuit(): boolean {
+  const scene = useScene();
+  const lumiere = useApp((s) => s.lumiere);
+  return !!scene && fileDeNuit(scene.ev, lumiere);
+}
+
+export function titreConseils(i: Intention | undefined, nuitFile: boolean): string {
+  if (deFile(i)) return nuitFile ? 'Filé de nuit' : 'Filé de jour';
+  return deNuit(i) ? 'Nuit et lumière' : deLightpainting(i) ? 'Lightpainting' : 'Conseils';
+}
+
 /** Le conseil du moment ; toucher ouvre tous les autres. */
 export function Astuce() {
   const { intentions, ouvrirFeuille } = useApp();
   const scene = useScene();
+  const nuitFile = useFileDeNuit();
   const i = intentions[0];
-  const situation = [...SITUATIONS, ...EFFETS].find((x) => x.id === i);
+  const situation = [...SITUATIONS, ...EFFETS, ...SUJETS].find((x) => x.id === i);
   return (
     <button type="button" className="astuce" onClick={() => ouvrirFeuille('conseils')}>
       <span>
-        <b>Pour une plus belle photo{deNuit(i) ? ` · ${SITUATIONS.length} situations` : deLightpainting(i) ? ` · ${EFFETS.length} effets` : ''}</b>
+        <b>{deFile(i) ? titreConseils(i, nuitFile) : 'Pour une plus belle photo'}{deNuit(i) ? ` · ${SITUATIONS.length} situations` : deLightpainting(i) ? ` · ${EFFETS.length} effets` : ''}</b>
         {situation ? <strong>{situation.titre}. </strong> : null}
-        {astuce(i, !!scene && scene.ev < SOMBRE)}
+        {insecable(astuce(i, !!scene && scene.ev < SOMBRE))}
       </span>
       <Icon name="next" size={18} />
     </button>
   );
 }
 
-function Liste({ titre, points }: { titre: string; points: string[] }) {
+function Liste({ titre, points, ordre }: { titre: string; points: string[]; ordre?: boolean }) {
+  const L = ordre ? 'ol' : 'ul';
   return (
     <div className="card">
       <h3>{titre}</h3>
-      <ul>{points.map((x) => <li key={x}>{x}</li>)}</ul>
+      <L>{points.map((x) => <li key={x}>{insecable(x)}</li>)}</L>
     </div>
+  );
+}
+
+/** Tout pour un filé : le sujet, puis les conseils du moment (jour ou nuit), le FG-20, la mise au point et le geste. */
+function ConseilsFile({ r }: { r: Resultat }) {
+  const e = useEntree();
+  const nuit = useFileDeNuit();
+  const i = useApp((s) => s.intentions[0]);
+  if (!e || !i) return null;
+  const [actuel, autre] = momentsFile(i, e, nuit).map((m, k) => (
+    <div key={m.titre} className={k ? 'card moment' : 'card moment actuel'}>
+      <h3>
+        {m.titre}
+        {!k && <span>Votre lumière</span>}
+      </h3>
+      <dl>
+        {m.reperes.map((x) => (
+          <div key={x.lumiere}>
+            <dt>{x.lumiere}</dt>
+            <dd>
+              <span className="mono">{x.reglage}</span>
+              {x.note && <small>{x.note}</small>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <ul>{m.points.map((x) => <li key={x}>{insecable(x)}</li>)}</ul>
+    </div>
+  ));
+  return (
+    <>
+      <Situations label="Sujet" liste={SUJETS} />
+      {actuel}
+      <Liste titre="Réglez le FG-20" points={reglerFile(i, r, nuit)} ordre />
+      <Liste titre="Placement et mise au point" points={pointFile(i, r)} />
+      <Liste titre="Le geste" points={gesteFile(i)} ordre />
+      {autre}
+    </>
   );
 }
 
@@ -153,13 +206,13 @@ function Situations({ label, liste, apres }: { label: string; liste: Situation[]
             }}
           >
             <b>{x.titre}</b>
-            <span>{x.comment}</span>
+            <span>{insecable(x.comment)}</span>
             <span className="depart">
               <span className="mono">{d.reglage}</span>
               <span className="muted">{d.trepied ? 'Trépied' : 'Main levée'}</span>
             </span>
           </button>
-          {choisie && x.etapes && <ol aria-label="La méthode">{x.etapes.map((t) => <li key={t}>{t}</li>)}</ol>}
+          {choisie && x.etapes && <ol aria-label="La méthode">{x.etapes.map((t) => <li key={t}>{insecable(t)}</li>)}</ol>}
           </div>
         );
       })}
@@ -174,6 +227,7 @@ export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
   const { intentions } = useApp();
   const nuit = deNuit(intentions[0]);
   const peint = deLightpainting(intentions[0]);
+  const suivi = deFile(intentions[0]);
   const b = r.biais.total;
   const duFilm = conseilFilm(film, r.mode === 'A' ? 'A' : 'M');
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
@@ -182,7 +236,8 @@ export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
       {nuit && <Situations label="Situation" liste={SITUATIONS} apres={apres} />}
       {peint && <Situations label="Effet" liste={EFFETS} />}
       {peint && <Liste titre="Pour une plus belle photo" points={astucesLightpainting(film, aLaLampe(intentions[0]))} />}
-      {!nuit && !peint && (
+      {suivi && <ConseilsFile r={r} />}
+      {!nuit && !peint && !suivi && (
         <div className="card">
           <h3>Pour une plus belle photo</h3>
           <p>{astuce(intentions[0], !!scene && scene.ev < SOMBRE)}</p>
