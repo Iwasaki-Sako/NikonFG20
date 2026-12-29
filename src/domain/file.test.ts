@@ -3,7 +3,7 @@ import { calculer, formatVitesse, type Entree, type Intention } from './exposure
 import { fileDeNuit, SUJETS_FILE } from './file';
 import { FILMS } from './films';
 import { zoneNette } from './lens';
-import { gesteFile, momentsFile, pointFile, reglerFile, SUJETS } from './shooting';
+import { gesteFile, momentsFile, pointFile, reglerFile, sujets } from './shooting';
 import { astuce, synthese } from './synthese';
 
 const film = (id: string) => FILMS.find((f) => f.id === id)!;
@@ -56,7 +56,7 @@ describe('filé', () => {
   });
   it('textes lisibles pour toutes les pellicules, lumières et modes', () => {
     for (const f of FILMS)
-      for (const x of SUJETS)
+      for (const x of sujets())
         for (const mode of ['A', 'M', 'B'] as const)
           for (const ev of [2, 5, 7, 9, 12, 15]) {
             const e = entree(f.id, ev, x.id, { mode });

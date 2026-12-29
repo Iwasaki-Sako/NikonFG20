@@ -3,9 +3,9 @@ import { compensationSujet, type Compensation } from './compensation';
 import { couplePourOuverture, formatDuree, formatIL, isoSuffit, isoSuperieur, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { cibleFile, deFile } from './file';
-import { OBJECTIF, tvMainLevee } from './lens';
+import { OBJECTIF, ouverturesDe, tvMainLevee, type Objectif } from './lens';
 import { aLaLampe, deLightpainting, deNuit, poseVoulue } from './nuit';
-import { EFFETS, SITUATIONS, SUJETS } from './shooting';
+import { astuceToutNet, EFFETS, SITUATIONS, sujets } from './shooting';
 
 export type ActionReglage =
   | { type: 'ouverture'; n: number; label: string }
@@ -44,10 +44,12 @@ const ASTUCES: Partial<Record<Intention, string>> = {
 };
 
 /** `sombre` : très peu de lumière dans la scène */
-export function astuce(i: Intention | undefined, sombre = false): string {
+export function astuce(i: Intention | undefined, sombre = false, obj: Objectif = OBJECTIF): string {
   if (deNuit(i)) return SITUATIONS.find((x) => x.id === i)?.comment ?? 'Cherchez les reflets : sol mouillé, vitres, carrosseries.';
   if (deLightpainting(i)) return EFFETS.find((x) => x.id === i)!.comment;
-  if (deFile(i)) return SUJETS.find((x) => x.id === i)!.comment;
+  if (deFile(i)) return sujets(obj).find((x) => x.id === i)!.comment;
+  if (obj.focale < 35 && i === 'fondFlou') return 'Sujet à 50 cm environ, fond loin derrière : de plus loin, tout reste net.';
+  if (obj.focale < 35 && i === 'toutNet') return astuceToutNet(obj);
   if (i && ASTUCES[i]) return ASTUCES[i];
   return sombre ? 'Rapprochez le sujet d’une lampe ou d’une fenêtre : elle fera toute la photo.' : 'Gardez la lumière dans votre dos ou sur le côté du sujet.';
 }
@@ -82,7 +84,8 @@ export interface Contexte {
 export function synthese(r: Resultat, c: Contexte): Synthese {
   const code = (x: string) => r.avertissements.some((a) => a.code === x);
   const nd = (x: string) => `filtre ${r.avertissements.find((a) => a.code === x)!.message.match(/ND\d+/)![0]}`;
-  const ouvertures = [...OBJECTIF.ouvertures].sort((a, b) => a.av - b.av);
+  const obj = r.objectif;
+  const ouvertures = ouverturesDe(obj);
   const couple = r.couple;
   const enB = r.mode === 'B';
   const versB: ActionReglage = { type: 'modeB', label: 'Mode B' };
@@ -127,11 +130,11 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
       .reverse()
       .find((x) => {
         const k = couplePourOuverture(x, r.evCible, c.film);
-        return k.etat === 'ok' && k.tv >= tvMainLevee(OBJECTIF.focale);
+        return k.etat === 'ok' && k.tv >= tvMainLevee(obj.focale);
       });
     if (o) return { grave: true, texte: 'Risque de bougé à main levée.', action: { type: 'ouverture', n: o.n, label: `Ouvrir à ${o.label}` } };
     const sup = isoSuperieur(c.film, r.isoEff);
-    if (sup && isoSuffit(c.film, r.isoEff, r.evCible) && (c.film.plage || !c.nbVues)) {
+    if (sup && isoSuffit(c.film, r.isoEff, r.evCible, obj) && (c.film.plage || !c.nbVues)) {
       return {
         grave: true,
         texte: `Risque de bougé. ISO ${sup.iso} ${sup.pousse ? 'demande un développement poussé.' : 'se développe normalement.'}`,
@@ -177,8 +180,12 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
   const base =
     c.intention === 'fondFlou'
       ? couple.ouverture.n <= 2.8
-        ? 'Le sujet se détache sur un fond flou.'
+        ? obj.focale < 35
+          ? 'Fond flou seulement de près : approchez-vous.'
+          : 'Le sujet se détache sur un fond flou.'
         : 'Flou limité : le FG-20 est déjà à sa vitesse maximale.'
+      : c.intention === 'portrait' && obj.focale < 35
+        ? 'Visage net, avec l’ambiance de la rue autour.'
       : (c.intention === 'neons' || c.intention === 'neonGros' || c.intention === 'reflets') && c.film.halos
         ? 'Halos rouges autour des néons, ciel bien noir.'
         : ((c.intention && RESUMES[c.intention]) ?? 'Bon compromis entre netteté et vitesse.');

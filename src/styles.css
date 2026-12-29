@@ -165,6 +165,8 @@ button { cursor: pointer; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: var(--radius-field); background: var(--surface); }
 .seg button { min-height: 44px; border: 0; border-radius: 9px; background: transparent; font-weight: 500; font-size: 13px; }
 .seg button[aria-pressed='true'] { background: var(--text); color: #141413; }
+/* objectif et support, l'un sous l'autre */
+.materiel { display: grid; gap: 6px; }
 .seg button:disabled { opacity: .4; }
 
 .field {

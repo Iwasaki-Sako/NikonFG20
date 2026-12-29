@@ -2,7 +2,7 @@
 import { calculer, formatVitesse, LIBELLES_INTENTION, type Entree, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { cibleFile, distanceFile, SUJETS_FILE } from './file';
-import { zoneNette } from './lens';
+import { OBJECTIF, plusOuverte, zoneNette, type Objectif } from './lens';
 import { EFFETS_LUMIERE, SITUATIONS_NUIT, trepiedVoulu, poseVoulue } from './nuit';
 import { LIBELLES_LUMIERE, PRESETS_IL } from './presets';
 
@@ -46,10 +46,13 @@ export function materielNuit(film: Film, iso: number): string[] {
   ].filter((x): x is string => !!x);
 }
 
-export function surPlace(film: Film): string[] {
+const metres = (x: number) => `${(x < 10 ? x.toFixed(1) : x.toFixed(0)).replace('.', ',').replace(/,0$/, '')} m`;
+
+export function surPlace(film: Film, obj: Objectif = OBJECTIF): string[] {
+  const z = zoneNette(2.8, 1, obj.focale);
   return [
     'Mesurez le visage de près, passez en manuel avec ces valeurs, puis reculez et cadrez : le néon ne trompera plus la cellule.',
-    'À f/2.8 et 1 m, la zone nette ne fait que 6 cm : mise au point sur l’œil le plus proche.',
+    `À f/2.8 et 1 m, la zone nette ne fait que ${Math.round((z.loin - z.pres) * 100)} cm : mise au point sur l’œil le plus proche.`,
     'Deux enseignes de couleurs différentes : une éclaire le visage, l’autre reste floue derrière.',
     'L’heure bleue, juste après le coucher du soleil, et la pluie donnent les plus belles couleurs.',
     film.halos
@@ -168,12 +171,18 @@ export function astucesLightpainting(film: Film, lampe: boolean): string[] {
   ];
 }
 
-const SUJETS_TEXTES: Partial<Record<Intention, Omit<Situation, 'id'>>> = {
-  file: { titre: 'Voiture, vélo, scooter', comment: 'À 8 ou 10 m de la voie : plus près, une voiture remplit déjà le cadre.' },
-  filePassant: { titre: 'Passant, coureur', comment: 'À 5 m environ. Il avance lentement : la vitesse doit l’être aussi.' },
-  fileRapide: { titre: 'Moto, voiture rapide', comment: 'À 12 m ou plus : de près, le suivi devient trop brusque.' },
-};
-export const SUJETS: Situation[] = SUJETS_FILE.map((id) => ({ id, ...SUJETS_TEXTES[id]! }));
+const TITRES_SUJETS: Partial<Record<Intention, string>> = { file: 'Voiture, vélo, scooter', filePassant: 'Passant, coureur', fileRapide: 'Moto, voiture rapide' };
+
+/** Sujets d'un filé ; le recul dépend de l'objectif. */
+export function sujets(obj: Objectif = OBJECTIF): Situation[] {
+  const d = (i: Intention) => distanceFile(i, obj.focale);
+  const comments: Partial<Record<Intention, string>> = {
+    file: `À ${d('file')} ou ${d('file') + (obj.focale < 35 ? 1 : 2)} m de la voie : plus près, une voiture remplit déjà le cadre.`,
+    filePassant: `À ${d('filePassant')} m environ. Il avance lentement : la vitesse doit l’être aussi.`,
+    fileRapide: `À ${d('fileRapide')} m ou plus : de près, le suivi devient trop brusque.`,
+  };
+  return SUJETS_FILE.map((id) => ({ id, titre: TITRES_SUJETS[id]!, comment: comments[id]! }));
+}
 
 export interface Moment {
   nuit: boolean;
@@ -219,14 +228,13 @@ export function momentsFile(id: Intention, e: Entree, nuitDabord: boolean): Mome
   return nuitDabord ? [nuit, jour] : [jour, nuit];
 }
 
-const metres = (x: number) => `${(x < 10 ? x.toFixed(1) : x.toFixed(0)).replace('.', ',').replace(/,0$/, '')} m`;
-
 /** Nombre gravé sur la molette pour chaque indice de vitesse. */
 const NOMBRE_VITESSE: Record<number, number> = { 4: 15, 5: 30, 6: 60, 7: 125 };
 
 /** Gestes sur le FG-20 pour obtenir ces réglages à l'aiguille du viseur. */
 export function reglerFile(id: Intention, r: Resultat, nuit: boolean): string[] {
   const o = r.couple.ouverture;
+  const max = plusOuverte(r.objectif).label;
   // lumière hors de portée : on part quand même de la vitesse visée
   const cible = cibleFile(id);
   const tv = r.couple.tv > cible + 1 || r.couple.tv < 4 ? cible : r.couple.tv;
@@ -236,16 +244,16 @@ export function reglerFile(id: Intention, r: Resultat, nuit: boolean): string[] 
     ...(r.mode === 'A'
       ? [`Molette sur A. ${viser}`, 'Des phares ou une carrosserie noire peuvent changer la vitesse pendant le suivi : en manuel, elle ne bouge plus.']
       : [`Molette des vitesses sur ${v}.`, viser]),
-    `Aiguille du côté de 1000 : trop de lumière, fermez vers f/22. De l’autre côté : pas assez, ouvrez vers f/1.8.`,
+    `Aiguille du côté de 1000 : trop de lumière, fermez vers f/22. De l’autre côté : pas assez, ouvrez vers ${max}.`,
     nuit
-      ? 'À f/1.8 et toujours pas assez de lumière : descendez jusqu’à 15, pas plus bas.'
+      ? `À ${max} et toujours pas assez de lumière : descendez jusqu’à 15, pas plus bas.`
       : 'À f/22 et toujours trop de lumière : montez d’un cran de vitesse. Le fond filera un peu moins.',
   ];
 }
 
 export function pointFile(id: Intention, r: Resultat): string[] {
-  const d = distanceFile(id);
-  const { pres, loin } = zoneNette(r.couple.ouverture.n, d);
+  const d = distanceFile(id, r.objectif.focale);
+  const { pres, loin } = zoneNette(r.couple.ouverture.n, d, r.objectif.focale);
   return [
     `Restez à l’abri, à ${d} m environ de la trajectoire. Le sujet doit passer de profil, jamais venir vers vous.`,
     'Faites le point à l’avance sur le sol, là où il passera, puis ne touchez plus la bague.',
@@ -268,3 +276,10 @@ export function gesteFile(id: Intention): string[] {
 
 /** Espaces insécables : pas de « : » ni d'unité seule en début de ligne. */
 export const insecable = (t: string) => t.replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (m|s|cm|IL)\b/g, '$1\u00a0$2');
+
+/** Tout net au grand-angle : une mise au point fixe suffit, de près jusqu'à l'infini. */
+export function astuceToutNet(obj: Objectif): string {
+  // réglage un peu au-delà de l'hyperfocale de f/8, arrondi au demi-mètre
+  const m = Math.ceil(2 * ((obj.focale * obj.focale) / (8 * 0.03) / 1000)) / 2;
+  return `À f/8, faites le point à ${metres(m)} : tout sera net de ${metres(zoneNette(8, m, obj.focale).pres)} à l’infini, sans y retoucher.`;
+}

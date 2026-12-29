@@ -4,6 +4,7 @@ import { FILTRES, LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/p
 import { avisIso, borneIso, isosPour } from '../domain/iso';
 import { developpement } from '../domain/films';
 import { deFile } from '../domain/file';
+import { OBJECTIFS, type ObjectifId } from '../domain/lens';
 import { deLightpainting, deNuit, SITUATIONS_NUIT } from '../domain/nuit';
 import { CHOIX_INTENTION } from '../domain/synthese';
 import { formatEV, useApp, useFilm, useIso } from '../store';
@@ -142,6 +143,11 @@ export function ChoixIso() {
 }
 
 // ---------- Prise de vue et résultat souhaité ----------
+
+export function ChoixObjectif() {
+  const { objectifId, setObjectif } = useApp();
+  return <Seg<ObjectifId> label="Objectif" value={objectifId} onChange={setObjectif} options={OBJECTIFS.map((o) => ({ v: o.id, label: o.nom }))} />;
+}
 
 export function PriseDeVue() {
   const { mainLevee, setMainLevee } = useApp();

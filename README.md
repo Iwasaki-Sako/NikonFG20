@@ -1,6 +1,6 @@
 # Posemètre FG-20
 
-Application Android qui calcule ISO, ouverture et vitesse pour un **Nikon FG-20** avec un **Nikkor 50 mm f/1.8**, à partir d'une photo prise au téléphone. Tout le calcul se fait sur le téléphone, sans réseau. Mise en page adaptée au **Galaxy Z Fold 5** plié et déplié.
+Application Android qui calcule ISO, ouverture et vitesse pour un **Nikon FG-20** avec un **Nikkor 50 mm f/1.8** ou un **Nikkor 28 mm f/2.8**, à partir d'une photo prise au téléphone. Tout le calcul se fait sur le téléphone, sans réseau. Mise en page adaptée au **Galaxy Z Fold 5** plié et déplié.
 
 ## Obtenir l'APK
 
@@ -25,7 +25,7 @@ npm run build      # version de production dans dist/
 | Fichier | Rôle |
 |---|---|
 | `src/domain/camera.ts` | Nikon FG-20 : vitesses, ISO, mesure pondérée (valeurs « à vérifier » centralisées) |
-| `src/domain/lens.ts` | Nikkor 50 f/1.8 : ouvertures, limite main levée |
+| `src/domain/lens.ts` | Objectifs 50 mm f/1.8 et 28 mm f/2.8 : ouvertures, limite main levée, zone nette |
 | `src/domain/exposure.ts` | Moteur d'exposition (fonctions pures) |
 | `src/domain/metering.ts` | Luminance linéaire, correction pondérée centrale, contraste, zones |
 | `src/domain/synthese.ts` | Phrase et correction proposées sous les réglages |

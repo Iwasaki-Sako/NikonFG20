@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { ObjectifId } from './domain/lens';
 import type { PhotoAnalysee } from './lib/image';
 
 export interface KV {
@@ -30,6 +31,8 @@ export interface Vue {
   /** absents sur les vues notées avant le mode A */
   mode?: 'A' | 'M' | 'B';
   compensation?: number;
+  /** absent sur les vues notées avant le choix de l'objectif : 50 mm */
+  objectif?: ObjectifId;
   evScene: number;
   intentions: string[];
   texte: string;

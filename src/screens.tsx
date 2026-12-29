@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { creerAlbum, exporterTableau, FicheVue, ListeVues, nomAlbum, noterVue, restaurerFichier, sauvegarder, supprimerAlbum, useLive, usePellicule } from './components/carnet';
 import { BoutonIris } from './components/iris';
-import { ChoixIso, ChoixLumiere, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
+import { ChoixIso, ChoixLumiere, ChoixObjectif, ListeFilms, Pastille, PhotoEnGrand, PriseDeVue, ResultatSouhaite } from './components/panels';
 import { Astuce, Conseils, Reglage, titreConseils, useFileDeNuit } from './components/reglages';
 import { FileButton, HorsLigne, Icon, Panneau, toast, useImport, useWide, Viewfinder } from './components/ui';
 import { db, type Pellicule } from './db';
@@ -305,7 +305,10 @@ export function Reglages() {
           </div>
           {r ? (
             <>
-              <PriseDeVue />
+              <div className="materiel">
+                <ChoixObjectif />
+                <PriseDeVue />
+              </div>
               <ResultatSouhaite />
               {!wide && <Astuce />}
               <Reglage r={r} />

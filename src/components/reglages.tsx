@@ -2,15 +2,13 @@ import { texteGeste, type Compensation, type Mode } from '../domain/compensation
 import { formatIL, formatVitesse, type Intention, type Resultat } from '../domain/exposure';
 import { deFile, fileDeNuit } from '../domain/file';
 import { conseilFilm } from '../domain/films';
-import { OBJECTIF } from '../domain/lens';
+import { ouverturesDe } from '../domain/lens';
 import { aLaLampe, deLightpainting, deNuit } from '../domain/nuit';
-import { astucesLightpainting, EFFETS, gesteFile, insecable, materielNuit, momentsFile, pointFile, reglageSituation, reglerFile, SITUATIONS, SUJETS, surPlace, type Situation } from '../domain/shooting';
+import { astucesLightpainting, EFFETS, gesteFile, insecable, materielNuit, momentsFile, pointFile, reglageSituation, reglerFile, SITUATIONS, sujets, surPlace, type Situation } from '../domain/shooting';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
-import { formatEV, useApp, useEntree, useFilm, useIso, useScene } from '../store';
+import { formatEV, useApp, useEntree, useFilm, useIso, useObjectif, useScene } from '../store';
 import { usePellicule } from './carnet';
 import { Icon, Seg, Warn } from './ui';
-
-const OUVERTURES = [...OBJECTIF.ouvertures].sort((a, b) => a.av - b.av);
 
 export function Reglage({ r }: { r: Resultat }) {
   const film = useFilm();
@@ -23,8 +21,9 @@ export function Reglage({ r }: { r: Resultat }) {
   const silhouette = intentions[0] === 'silhouette';
   const cause = { silhouette: 'Silhouette', ombres: 'Ombres', neons: 'Néons', vitrine: 'Vitrine', reflets: 'Reflets' }[intentions[0] as string];
   const c = r.couple;
-  const i = OUVERTURES.findIndex((o) => o.n === c.ouverture.n);
-  const aller = (k: number) => imposer({ type: 'ouverture', n: OUVERTURES[k].n });
+  const ouvertures = ouverturesDe(r.objectif);
+  const i = ouvertures.findIndex((o) => o.n === c.ouverture.n);
+  const aller = (k: number) => imposer({ type: 'ouverture', n: ouvertures[k].n });
   const s = synthese(r, { film, mainLevee, nbVues: nb, fiable: scene?.fiable ?? true, intention: intentions[0], sujetIL: photo?.sujetIL });
   const agir = (a: ActionReglage) => {
     if (a.type === 'ouverture') imposer({ type: 'ouverture', n: a.n });
@@ -58,7 +57,7 @@ export function Reglage({ r }: { r: Resultat }) {
           <output aria-label="Ouverture">{c.ouverture.label}</output>
           <div>
             <button type="button" aria-label="Ouvrir d’un cran" disabled={i <= 0} onClick={() => aller(i - 1)}>−</button>
-            <button type="button" aria-label="Fermer d’un cran" disabled={i >= OUVERTURES.length - 1} onClick={() => aller(i + 1)}>+</button>
+            <button type="button" aria-label="Fermer d’un cran" disabled={i >= ouvertures.length - 1} onClick={() => aller(i + 1)}>+</button>
           </div>
         </div>
         <div>
@@ -70,7 +69,7 @@ export function Reglage({ r }: { r: Resultat }) {
             <p>{c.etat === 'poseB' ? 'Trop long pour le mode A' : 'Choisie par le FG-20'}</p>
           ) : (
             <div>
-              <button type="button" aria-label="Vitesse plus lente" disabled={i >= OUVERTURES.length - 1} onClick={() => aller(i + 1)}>−</button>
+              <button type="button" aria-label="Vitesse plus lente" disabled={i >= ouvertures.length - 1} onClick={() => aller(i + 1)}>−</button>
               <button type="button" aria-label="Vitesse plus rapide" disabled={i <= 0} onClick={() => aller(i - 1)}>+</button>
             </div>
           )}
@@ -122,14 +121,15 @@ export function Astuce() {
   const { intentions, ouvrirFeuille } = useApp();
   const scene = useScene();
   const nuitFile = useFileDeNuit();
+  const objectif = useObjectif();
   const i = intentions[0];
-  const situation = [...SITUATIONS, ...EFFETS, ...SUJETS].find((x) => x.id === i);
+  const situation = [...SITUATIONS, ...EFFETS, ...sujets(objectif)].find((x) => x.id === i);
   return (
     <button type="button" className="astuce" onClick={() => ouvrirFeuille('conseils')}>
       <span>
         <b>{deFile(i) ? titreConseils(i, nuitFile) : 'Pour une plus belle photo'}{deNuit(i) ? ` · ${SITUATIONS.length} situations` : deLightpainting(i) ? ` · ${EFFETS.length} effets` : ''}</b>
         {situation ? <strong>{situation.titre}. </strong> : null}
-        {insecable(astuce(i, !!scene && scene.ev < SOMBRE))}
+        {insecable(astuce(i, !!scene && scene.ev < SOMBRE, objectif))}
       </span>
       <Icon name="next" size={18} />
     </button>
@@ -174,7 +174,7 @@ function ConseilsFile({ r }: { r: Resultat }) {
   ));
   return (
     <>
-      <Situations label="Sujet" liste={SUJETS} />
+      <Situations label="Sujet" liste={sujets(r.objectif)} />
       {actuel}
       <Liste titre="Réglez le FG-20" points={reglerFile(i, r, nuit)} ordre />
       <Liste titre="Placement et mise au point" points={pointFile(i, r)} />
@@ -240,10 +240,10 @@ export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
       {!nuit && !peint && !suivi && (
         <div className="card">
           <h3>Pour une plus belle photo</h3>
-          <p>{astuce(intentions[0], !!scene && scene.ev < SOMBRE)}</p>
+          <p>{insecable(astuce(intentions[0], !!scene && scene.ev < SOMBRE, r.objectif))}</p>
         </div>
       )}
-      {nuit && <Liste titre="Pour une plus belle photo" points={surPlace(film)} />}
+      {nuit && <Liste titre="Pour une plus belle photo" points={surPlace(film, r.objectif)} />}
       {nuit && <Liste titre="Matériel" points={materielNuit(film, iso)} />}
       {r.avertissements.map((a) => (
         <Warn key={a.code} niveau={a.niveau}>{a.message}</Warn>

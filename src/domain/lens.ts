@@ -1,4 +1,4 @@
-// Nikkor 50 mm f/1.8 — paramétrable pour d'autres objectifs plus tard.
+// Objectifs montés sur le FG-20. Pour en ajouter un : une entrée dans OBJECTIFS suffit.
 
 export interface Ouverture {
   /** nombre f affiché */
@@ -8,7 +8,11 @@ export interface Ouverture {
   av: number;
 }
 
+export type ObjectifId = '50' | '28';
+
 export interface Objectif {
+  id: ObjectifId;
+  /** nom du bouton */
   nom: string;
   focale: number;
   ouvertures: Ouverture[];
@@ -18,8 +22,10 @@ export interface Objectif {
 
 const ouv = (n: number, av: number): Ouverture => ({ n, label: `f/${n}`, av });
 
+/** AF Nikkor 50 mm f/1.8 */
 export const NIKKOR_50_18: Objectif = {
-  nom: 'Nikkor 50 f/1.8',
+  id: '50',
+  nom: '50 mm f/1.8',
   focale: 50,
   ouvertures: [
     ouv(1.8, Math.log2(1.8 * 1.8)), // ≈ 1,70 → 1,3 IL jusqu'à f/2.8
@@ -34,9 +40,24 @@ export const NIKKOR_50_18: Objectif = {
   mapMin: 0.45, // à vérifier
 };
 
-export const OBJECTIF = NIKKOR_50_18;
+/** Nikkor 28 mm f/2.8 Ai-S : mêmes crans que le 50, sans f/1.8 */
+export const NIKKOR_28_28: Objectif = {
+  id: '28',
+  nom: '28 mm f/2.8',
+  focale: 28,
+  ouvertures: NIKKOR_50_18.ouvertures.filter((o) => o.n >= 2.8),
+  mapMin: 0.2, // à vérifier
+};
 
-/** Limite main levée : 1/focale arrondie à la vitesse FG-20 supérieure → 1/60 (tv 6). */
+export const OBJECTIFS: Objectif[] = [NIKKOR_50_18, NIKKOR_28_28];
+/** Objectif supposé quand rien n'est précisé. */
+export const OBJECTIF = NIKKOR_50_18;
+export const objectifPar = (id?: string): Objectif => OBJECTIFS.find((o) => o.id === id) ?? OBJECTIF;
+/** Du plus ouvert au plus fermé. */
+export const ouverturesDe = (o: Objectif): Ouverture[] => [...o.ouvertures].sort((a, b) => a.av - b.av);
+export const plusOuverte = (o: Objectif): Ouverture => ouverturesDe(o)[0];
+
+/** Limite main levée : 1/focale arrondie à la vitesse FG-20 supérieure → 1/60 au 50 mm (tv 6), 1/30 au 28 mm (tv 5). */
 export function tvMainLevee(focale: number): number {
   return Math.ceil(Math.log2(focale));
 }

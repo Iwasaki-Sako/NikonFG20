@@ -5,6 +5,7 @@ import type { Compensation, Mode } from './domain/compensation';
 import { calculer, type Entree, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
 import { borneIso, ecartIso } from './domain/iso';
+import { objectifPar, type Objectif, type ObjectifId } from './domain/lens';
 import { deFile } from './domain/file';
 import { aLaLampe, deLightpainting, deNuit, estNuit, LUMIERES_NUIT, poseVoulue, SITUATIONS_NUIT, trepiedVoulu } from './domain/nuit';
 import { FILTRES, PRESETS_IL, type Lumiere } from './domain/presets';
@@ -27,6 +28,8 @@ interface Etat {
   filmsPerso: Film[];
   intentions: Intention[];
   mainLevee: boolean;
+  /** objectif monté, gardé d'une photo et d'un album à l'autre */
+  objectifId: ObjectifId;
   impose: Impose;
   mode: Mode;
   /** mode à reprendre en quittant le mode B */
@@ -50,6 +53,7 @@ interface Etat {
   ajouterFilm: (f: Film) => void;
   choisirIntention: (i: Intention | null) => void;
   setMainLevee: (v: boolean) => void;
+  setObjectif: (id: ObjectifId) => void;
   imposer: (i: Impose) => void;
   setMode: (m: Mode) => void;
   setCompensation: (c: Compensation) => void;
@@ -120,6 +124,7 @@ export const useApp = create<Etat>()(
       filmsPerso: [],
       intentions: [],
       mainLevee: true,
+      objectifId: '50',
       impose: null,
       mode: 'M',
       modeAvant: 'M',
@@ -164,6 +169,7 @@ export const useApp = create<Etat>()(
       ajouterFilm: (f) => set({ filmsPerso: [...get().filmsPerso, f] }),
       choisirIntention: (i) => set({ impose: null, ...choisir(i, get()), ...((i === 'silhouette' || aLaLampe(i)) && { compensation: 0 as const }) }),
       setMainLevee: (mainLevee) => set({ mainLevee, impose: null }),
+      setObjectif: (objectifId) => set({ objectifId, impose: null }),
       imposer: (impose) => set({ impose }),
       setMode: (mode) => {
         const avant = get().mode;
@@ -214,6 +220,11 @@ export function useFilm(): Film {
   return tousLesFilms(perso).find((f) => f.id === filmId) ?? FILMS[0];
 }
 
+/** Objectif monté sur le FG-20. */
+export function useObjectif(): Objectif {
+  return objectifPar(useApp((s) => s.objectifId));
+}
+
 /** ISO à régler sur la molette : choix manuel, sinon celui de la pellicule. */
 export function useIso(): number {
   const film = useFilm();
@@ -255,6 +266,7 @@ export function useEntree(): Entree | null {
     push: ecartIso(film, iso),
     intentions: s.intentions,
     mainLevee: s.mainLevee,
+    objectif: objectifPar(s.objectifId),
     facteurFiltre: filtre.facteur,
     impose: s.impose,
     contraste: s.photo?.contraste,

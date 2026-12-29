@@ -531,6 +531,51 @@ test('filé : jour et nuit reconnus, sujets, réglages du FG-20', async ({ page 
   await fermer();
 });
 
+test('objectif : 50 ou 28 mm, réglages adaptés, choix gardé et noté', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Lisbonne', /HP5/);
+  const n = page.viewportSize()!.width;
+  await importer(page, await jpeg(page, true));
+  const objectif = page.getByRole('group', { name: 'Objectif' });
+  await expect(objectif.getByRole('button')).toHaveText(['50 mm f/1.8', '28 mm f/2.8']);
+  await expect(bouton(page, '50 mm f/1.8')).toHaveAttribute('aria-pressed', 'true');
+  // au-dessus de main levée / trépied
+  const [haut, bas] = [await objectif.boundingBox(), await page.getByRole('group', { name: 'Prise de vue' }).boundingBox()];
+  expect(haut!.y + haut!.height).toBeLessThanOrEqual(bas!.y);
+  // plié, l'essentiel tient sans défiler : la phrase reste au-dessus du bouton
+  const phrase = (await page.locator('.synthese').boundingBox())!;
+  const noter = (await bouton(page, 'Noter la vue').boundingBox())!;
+  expect(phrase.y + phrase.height).toBeLessThanOrEqual(noter.y);
+  await page.screenshot({ path: `test-results/objectif-50-${n}.png` });
+  await page.locator('.sur-photo').click();
+  await bouton(page, /^Nuit, rue sombre/).click();
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/1.8');
+  await bouton(page, '28 mm f/2.8').click();
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/2.8');
+  await expect(bouton(page, 'Ouvrir d’un cran')).toBeDisabled();
+  await sansDebord(page);
+  await page.screenshot({ path: `test-results/objectif-28-${n}.png` });
+  // les phrases du 28 mm tiennent aussi au-dessus du bouton
+  await page.locator('.sur-photo').click();
+  await bouton(page, /^Nuages/).click();
+  for (const nom of ['Fond flou', 'Tout net']) {
+    await bouton(page, nom, true).click();
+    await sansDebord(page);
+    await page.screenshot({ path: `test-results/objectif-28-${nom.replace(' ', '-')}-${n}.png` });
+    const [p, b] = [await page.locator('.synthese').boundingBox(), await bouton(page, 'Noter la vue').boundingBox()];
+    expect(p!.y + p!.height, nom).toBeLessThanOrEqual(b!.y);
+  }
+  await bouton(page, 'Noter la vue').click();
+  await expect(page.getByText('Vue 1 notée')).toBeVisible();
+  await bouton(page, 'Retour aux vues de l’album').click();
+  await expect(page.locator('.entry')).toContainText('28 mm');
+  // gardé après fermeture de l'appli
+  await page.reload();
+  await bouton(page, 'Nouvelle vue').click();
+  await importer(page, await jpeg(page, true));
+  await expect(bouton(page, '28 mm f/2.8')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('page défilée : l’en-tête et « Noter la vue » restent visibles', async ({ page }) => {
   await jusquAuxReglages(page);
   await page.evaluate(() => window.scrollTo(0, 9999));
