@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculer, formatVitesse, type Entree, type Intention } from './exposure';
+import { calculer, formatPose, formatVitesse, poseComptable, type Entree, type Intention } from './exposure';
 import { FILMS } from './films';
 import { ecartIso, isoConseille } from './iso';
 import { NIKKOR_28_28, NIKKOR_50_18, OBJECTIFS } from './lens';
@@ -12,6 +12,24 @@ const lire = (ev: number, i: Intention | null, o: Partial<Entree> & { iso?: numb
   const r = calculer({ evScene: ev, film, push: ecartIso(film, iso), intentions: i ? [i] : [], mainLevee: true, mode: 'M', ...e });
   return { r, n: r.couple.ouverture.n, v: formatVitesse(r.couple), s: synthese(r, { film, mainLevee: e.mainLevee ?? true, nbVues, fiable: true, intention: i ?? undefined }) };
 };
+
+describe('poses B comptables', () => {
+  it('secondes entières, 1,5 s à part, à 1/3 IL près', () => {
+    expect([0.8, 1.2, 1.3, 1.8, 2.4, 4.5, 6.3, 11.2, 75].map((s) => formatPose(s).replace(/\s/g, ' '))).toEqual(['1 s', '1 s', '1,5 s', '2 s', '2 s', '5 s', '6 s', '11 s', '1 min 15 s']);
+    for (let s = 0.794; s < 400; s *= 1.003) expect(Math.abs(Math.log2(poseComptable(s) / s)), `${s}`).toBeLessThan(0.34);
+  });
+  it('tous les films : la pose affichée reste à 1/3 IL de la pose calculée, et la phrase dit la même durée', () => {
+    for (const film of FILMS) for (const objectif of OBJECTIFS) for (const i of [null, 'trainees'] as const) for (let ev = -3; ev <= 9; ev += 0.25) {
+      const { r, v, s } = lire(ev, i, { film, iso: film.iso, mode: 'B', mainLevee: false, objectif });
+      const p = r.couple.pose;
+      if (!p) continue;
+      const d = p.corrigee ?? p.mesuree;
+      expect(Math.abs(Math.log2(poseComptable(d) / d)), `${film.id} ${i} ${ev}`).toBeLessThan(0.34);
+      expect(v).toMatch(/^B (\d+|1,5)\s(s|min)/);
+      if (/^Posez \d/.test(s.texte)) expect(s.texte).toContain(v.slice(2));
+    }
+  });
+});
 
 describe('CineStill 800T réglée à 500, de nuit', () => {
   it('500 au départ, sans correction ajoutée ; les autres films gardent leur ISO', () => {
@@ -31,7 +49,7 @@ describe('CineStill 800T réglée à 500, de nuit', () => {
       ['1/15', 'Trépied'],
       ['1/8', 'Trépied'],
     ]);
-    expect(suite[1][2].texte).toContain('calez-vous');
+    expect(suite[1][2].texte).toMatch(/calez-vous.*fin d’expiration/);
     expect(suite[2][2].texte).toBe('Trop lent à ISO 500 : passez à 800, même développement.');
     expect(suite[3][2].texte).toContain('même à ISO 800');
   });

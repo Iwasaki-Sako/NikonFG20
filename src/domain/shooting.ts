@@ -67,8 +67,8 @@ export function conseilsAppui(film: Film, iso: number, mainLevee: boolean, obj: 
       titre: 'De nuit, à main levée',
       points: [
         large
-          ? `Ouvrez à ${max} et gardez 1/30 ou plus rapide, calé contre un mur ou un poteau.`
-          : `Ouvrez entre ${max} et f/2.8, et gardez 1/60 ou plus rapide. Calé contre un mur ou un poteau, 1/30 reste possible.`,
+          ? `Ouvrez à ${max} et gardez 1/30 ou plus rapide, calé contre un mur ou un poteau. Déclenchez en fin d’expiration.`
+          : `Ouvrez entre ${max} et f/2.8, et gardez 1/60 ou plus rapide. Calé contre un mur ou un poteau, 1/30 reste possible : déclenchez en fin d’expiration.`,
         ...(ideal
           ? [
               enReserve(film, iso)

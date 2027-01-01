@@ -237,7 +237,7 @@ export function couplePourOuverture(o: Ouverture, ev: number, film: Film, enB = 
       ecartIL: tvIdeal - TV_MAX,
     };
   }
-  if (tv < TV_MIN || (enB && tvIdeal < 0.5)) {
+  if (tv < TV_MIN || (enB && tvIdeal <= TIERS)) {
     const mesuree = Math.pow(2, -tvIdeal);
     return {
       ouverture: o,
@@ -501,9 +501,14 @@ export interface Resultat {
 }
 
 export function formatVitesse(c: Couple): string {
-  if (c.etat === 'poseB' && c.pose) return `B ${formatDuree(c.pose.corrigee ?? c.pose.mesuree)}`;
+  if (c.etat === 'poseB' && c.pose) return `B ${formatPose(c.pose.corrigee ?? c.pose.mesuree)}`;
   return c.vitesse ? c.vitesse.label : '—';
 }
+
+/** Une pose se compte à la main : secondes entières, et 1,5 s pour rester à 1/3 IL près. */
+export const poseComptable = (s: number): number => (s < 2 ? Math.max(1, Math.round(s * 2) / 2) : Math.round(s));
+
+export const formatPose = (s: number): string => formatDuree(poseComptable(s));
 
 export function formatDuree(s: number): string {
   if (s < 60) return `${s < 10 ? s.toFixed(1).replace('.0', '').replace('.', ',') : Math.round(s)} s`;
@@ -630,7 +635,7 @@ export function calculer(e: Entree): Resultat {
       message:
         corrigee === null
           ? `Pose longue de ${formatDuree(mesuree)} en mode B : correction de réciprocité inconnue pour ce film, bracketez (×2, ×4).`
-          : `Pose B : ${formatDuree(mesuree)} mesurées → ${formatDuree(corrigee)} après correction de réciprocité. Trépied et déclencheur souple indispensables.`,
+          : `Pose B : ${formatDuree(mesuree)} mesurées → ${formatPose(corrigee)} après correction de réciprocité. Trépied et déclencheur souple indispensables.`,
     });
   }
   if (!peint && couple.etat === 'poseB' && couple.pose && film.poseMax && couple.pose.mesuree > film.poseMax) {
@@ -663,7 +668,7 @@ export function calculer(e: Entree): Resultat {
     const plusLarge = ouverturesDe(obj).find((o) => couplePourOuverture(o, ev, film).tv >= tvMain);
     const pistes = [
       plusLarge && plusLarge.av < couple.ouverture.av ? `ouvrez à ${plusLarge.label}` : null,
-      couple.tv < tvMain && couple.tv >= TV_CALE ? 'calez-vous contre un mur ou un poteau' : null,
+      couple.tv < tvMain && couple.tv >= TV_CALE ? 'calez-vous contre un mur ou un poteau et déclenchez en fin d’expiration' : null,
       isoSuffit(film, isoEff, ev, obj) ? pisteIso(film, isoEff) : null,
       'utilisez un trépied',
     ].filter(Boolean);
@@ -736,7 +741,7 @@ export function calculer(e: Entree): Resultat {
   }
 
   const conseils: string[] = [];
-  if (enB && !peint) conseils.push('Mode B : l’obturateur reste ouvert tant que vous appuyez. Utilisez un déclencheur souple et comptez les secondes.');
+  if (enB && !peint) conseils.push('Mode B : l’obturateur reste ouvert tant que vous appuyez. Utilisez un déclencheur souple et comptez les secondes à voix haute.');
   if (nuit) {
     conseils.push(
       auto

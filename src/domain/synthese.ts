@@ -1,6 +1,6 @@
 // Une seule phrase et, si possible, un seul bouton sous les réglages.
 import { compensationSujet, type Compensation } from './compensation';
-import { couplePourOuverture, formatDuree, formatIL, enReserve, isoSuffit, isoSuperieur, TV_CALE, type Intention, type Resultat } from './exposure';
+import { couplePourOuverture, formatIL, formatPose, poseComptable, enReserve, isoSuffit, isoSuperieur, TV_CALE, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { cibleFile, deFile } from './file';
 import { OBJECTIF, ouverturesDe, tvMainLevee, type Objectif } from './lens';
@@ -135,7 +135,7 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
     const sup = isoSuperieur(c.film, r.isoEff);
     const suffit = !!sup && isoSuffit(c.film, r.isoEff, r.evCible, obj);
     const cale = couple.tv >= TV_CALE;
-    const calez = { grave: true, texte: 'Au 1/30, calez-vous contre un mur ou un poteau.', action: { type: 'trepied', label: 'Trépied' } as const };
+    const calez = { grave: true, texte: 'Au 1/30, calez-vous contre un mur et déclenchez en fin d’expiration.', action: { type: 'trepied', label: 'Trépied' } as const };
     // l'ISO de la boîte, en secours : même développement, donc possible à tout moment
     if (sup && enReserve(c.film, r.isoEff)) {
       if (cale) return calez;
@@ -154,12 +154,12 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
   }
   if (couple.etat === 'poseB' && couple.pose) {
     const { mesuree, corrigee } = couple.pose;
-    if (!enB) return { grave: true, texte: `Il faut poser ${formatDuree(corrigee ?? mesuree)} : passez en mode B.`, action: versB };
+    if (!enB) return { grave: true, texte: `Il faut poser ${formatPose(corrigee ?? mesuree)} : passez en mode B.`, action: versB };
     const texte = code('poseMax')
       ? `Pose trop longue pour ce film (${c.film.poseMax} s au maximum) : ouvrez davantage.`
       : corrigee === null
-        ? `Posez environ ${formatDuree(mesuree)}, puis essayez le double et le quadruple.`
-        : `Posez ${formatDuree(corrigee)} avec un déclencheur souple.`;
+        ? `Posez environ ${formatPose(mesuree)}, puis essayez le double et le quadruple.`
+        : `Posez ${formatPose(corrigee)} au déclencheur souple, ${poseComptable(corrigee) <= 30 ? 'en comptant à voix haute' : 'montre en main'}.`;
     return { grave: code('poseMax'), texte, action: conseille };
   }
   if (code('uneSeconde')) return { grave: true, texte: 'À 1 s, ce film demande le double : posez 2 s en mode B.', action: versB };
