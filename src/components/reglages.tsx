@@ -3,8 +3,8 @@ import { formatIL, formatVitesse, type Intention, type Resultat } from '../domai
 import { deFile, fileDeNuit } from '../domain/file';
 import { conseilFilm } from '../domain/films';
 import { ouverturesDe } from '../domain/lens';
-import { aLaLampe, deLightpainting, deNuit } from '../domain/nuit';
-import { astucesLightpainting, EFFETS, gesteFile, insecable, materielNuit, momentsFile, pointFile, reglageSituation, reglerFile, SITUATIONS, sujets, surPlace, type Situation } from '../domain/shooting';
+import { aLaLampe, deLightpainting, deNuit, trepiedVoulu } from '../domain/nuit';
+import { astucesLightpainting, conseilsAppui, EFFETS, gesteFile, insecable, materielNuit, momentsFile, pointFile, reglageSituation, reglerFile, SITUATIONS, sujets, surPlace, type Situation } from '../domain/shooting';
 import { astuce, synthese, type ActionReglage } from '../domain/synthese';
 import { formatEV, useApp, useEntree, useFilm, useIso, useObjectif, useScene } from '../store';
 import { usePellicule } from './carnet';
@@ -224,15 +224,18 @@ export function Conseils({ r, apres }: { r: Resultat; apres?: () => void }) {
   const film = useFilm();
   const iso = useIso();
   const scene = useScene();
-  const { intentions } = useApp();
+  const { intentions, mainLevee } = useApp();
+  const sombre = useFileDeNuit();
   const nuit = deNuit(intentions[0]);
   const peint = deLightpainting(intentions[0]);
   const suivi = deFile(intentions[0]);
+  const appui = (nuit || (!peint && !suivi && sombre)) && r.mode !== 'B' && !trepiedVoulu(intentions[0]) ? conseilsAppui(film, iso, mainLevee, r.objectif, nuit) : null;
   const b = r.biais.total;
   const duFilm = conseilFilm(film, r.mode === 'A' ? 'A' : 'M');
   const autres = r.equivalences.filter((c) => c.ouverture.n !== r.couple.ouverture.n);
   return (
     <div className="col conseils">
+      {appui && <Liste titre={appui.titre} points={appui.points} />}
       {nuit && <Situations label="Situation" liste={SITUATIONS} apres={apres} />}
       {peint && <Situations label="Effet" liste={EFFETS} />}
       {peint && <Liste titre="Pour une plus belle photo" points={astucesLightpainting(film, aLaLampe(intentions[0]))} />}

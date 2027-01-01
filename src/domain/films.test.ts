@@ -13,7 +13,7 @@ describe('catalogue', () => {
     expect(new Set(FILMS.map((f) => f.id)).size).toBe(FILMS.length);
     for (const f of FILMS) {
       expect(f.caractere, f.id).toBeTruthy();
-      expect(Math.sign(f.biaisIL), f.id).toBe(f.type === 'diapo' ? -1 : f.plage ? 0 : 1);
+      expect(Math.sign(f.biaisIL), f.id).toBe(f.type === 'diapo' ? -1 : f.plage || f.isoConseille ? 0 : 1);
       expect(developpement(f, f.iso).type, f.id).toBe('normal');
     }
   });

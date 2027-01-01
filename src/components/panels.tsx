@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { FILMS, filmPersonnalise, type Film, type TypeFilm } from '../domain/films';
 import { FILTRES, LIBELLES_LUMIERE, PRESETS_IL, type Lumiere } from '../domain/presets';
-import { avisIso, borneIso, isosPour } from '../domain/iso';
-import { developpement } from '../domain/films';
+import { avisIso, noteIso, reperesIso, isosPour } from '../domain/iso';
 import { deFile } from '../domain/file';
 import { OBJECTIFS, type ObjectifId } from '../domain/lens';
 import { deLightpainting, deNuit, SITUATIONS_NUIT } from '../domain/nuit';
@@ -101,30 +100,24 @@ export function ChoixIso() {
   const iso = useIso();
   const { setIso, retour } = useApp();
   const { nb } = usePellicule();
-  const conseille = borneIso(film.iso);
-  const reperes = film.plage ? film.plage.reperes.map((r) => r.iso) : [film.iso / 2, film.iso, film.iso * 2, film.iso * 4].map((v) => borneIso(Math.round(v)));
+  const reperes = reperesIso(film);
   const valeurs = [...new Set([...isosPour(film), iso])].sort((x, y) => x - y);
   const avis = avisIso(film, iso);
-  const note = (v: number) => {
-    if (film.plage) return ({ 100: 'doux', 200: 'équilibré', 400: 'contrasté' } as Record<number, string>)[v] ?? '';
-    if (v === conseille) return 'conseillé';
-    if (v < conseille) return 'plus de lumière';
-    const d = developpement(film, v);
-    return d.type === 'normal' ? 'dév. normal' : d.type === 'pousse' ? `poussé +${d.crans}` : 'déconseillé';
-  };
-  const uniques = [...new Set(reperes)];
   return (
     <div className="col">
-      <div className="iso-tuiles" role="group" aria-label="ISO conseillés" style={{ gridTemplateColumns: `repeat(${uniques.length === 4 ? 2 : uniques.length}, minmax(0, 1fr))` }}>
-        {uniques.map((v) => (
+      <div className="iso-tuiles" role="group" aria-label="ISO conseillés" style={{ gridTemplateColumns: `repeat(${reperes.length === 4 ? 2 : reperes.length}, minmax(0, 1fr))` }}>
+        {reperes.map((v) => (
           <button key={v} type="button" aria-pressed={v === iso} onClick={() => setIso(v)}>
             <b>{v}</b>
-            <span>{note(v)}</span>
+            <span>{noteIso(film, v)}</span>
           </button>
         ))}
       </div>
       <p className={`iso-avis ${avis.niveau}`} role="status">{avis.message}</p>
-      {nb > 0 && (
+      {nb > 0 && film.isoConseille && iso <= film.iso && (
+        <p className="iso-avis">Vous pouvez passer de {film.isoConseille} à {film.iso} et revenir, même en cours de pellicule : le développement ne change pas.</p>
+      )}
+      {nb > 0 && !(film.isoConseille && iso <= film.iso) && (
         <p className="iso-avis">
           {nb === 1 ? 'Une vue est déjà notée' : `${nb} vues sont déjà notées`} sur cette pellicule : elle se développe en une seule fois, gardez le même ISO si possible.
         </p>

@@ -149,17 +149,17 @@ describe('lightpainting', () => {
 
 describe('CineStill 800T', () => {
   const c = film('cinestill800t');
-  it('ISO : 500 bien toléré, 1600 et 3200 poussés, au-delà déconseillé', () => {
-    expect(avisIso(c, 800).niveau).toBe('ok');
-    expect(avisIso(c, 500).message).toContain('bien tolérée');
+  it('ISO : 500 conseillé, 800 en secours, 1600 et 3200 poussés, au-delà déconseillé', () => {
+    expect(avisIso(c, 500)).toMatchObject({ niveau: 'ok', message: expect.stringContaining('noirs propres et profonds') });
+    expect(avisIso(c, 800).message).toContain('rues trop sombres');
     expect(avisIso(c, 1600).message).toContain('push +1');
     expect(avisIso(c, 3200).message).toContain('push +2');
   });
   it('la nuit : pas de filtre, halos ; le jour : filtre 85B', () => {
-    const nuit = calc('cinestill800t', 7, 'neons');
-    expect(nuit.conseils.join(' ')).toContain('Aucun filtre la nuit');
-    expect(nuit.conseils.join(' ')).toContain('Halos rouges');
-    expect(nuit.conseils.join(' ')).not.toContain('équilibré pour la lumière du jour');
+    const nuit = calculer({ evScene: 7, film: c, push: Math.log2(500 / 800), intentions: ['neons'], mainLevee: true });
+    expect(materielNuit(c, 500).join(' ')).toContain('Aucun filtre la nuit');
+    expect(surPlace(c).join(' ')).toContain('Halos rouges');
+    expect(nuit.conseils.join(' ')).not.toMatch(/équilibré pour la lumière du jour|plein jour/);
     const jour = calculer({ evScene: 15, film: c, push: 0, intentions: [], mainLevee: true });
     expect(jour.conseils.join(' ')).toContain('85B');
     expect(s(nuit, 'cinestill800t', 'neons').texte).toContain('Halos rouges');

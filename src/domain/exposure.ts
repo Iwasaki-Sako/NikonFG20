@@ -327,6 +327,14 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
   // la plus grande ouverture avec t ≥ 1/1000 (vitesse maximale)
   const plusOuverteDansPlage = (): Ouverture => tous.find((o) => c(o).tv <= TV_MAX) ?? tous[tous.length - 1];
 
+  // sur trépied : l'ouverture la plus nette, f/8 jusqu'à 1/4 s puis f/5.6, et seulement ensuite plus ouvert pour rester sous 1 s
+  const surTrepied = (): Ouverture => {
+    const f8 = parN(obj, 8);
+    if (c(f8).tv > TV_MAX) return plusOuverteDansPlage();
+    if (c(f8).tv >= 2) return f8;
+    return [5.6, 4, 2.8].map((n) => parN(obj, n)).find((o) => c(o).etat === 'ok' && c(o).tvIdeal > -0.5) ?? parN(obj, 5.6);
+  };
+
   switch (strat) {
     case 'fondFlou':
     case 'figer':
@@ -372,9 +380,10 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
     }
 
     case 'ruelle': {
+      if (!mainLevee) return { ouverture: surTrepied() };
       // f/1.8 ou f/2.8, au 1/60 ou au 1/125
       if (c(parN(obj, 2.8)).tv > 7) return { ouverture: tous.find((o) => c(o).tv <= 7) ?? tous[tous.length - 1] };
-      return { ouverture: c(parN(obj, 2.8)).tv >= (mainLevee ? tvMin : 5) ? parN(obj, 2.8) : tous[0] };
+      return { ouverture: c(parN(obj, 2.8)).tv >= tvMin ? parN(obj, 2.8) : tous[0] };
     }
 
     case 'pose': {
@@ -424,6 +433,7 @@ function choisir(strat: Strategie, ev: number, film: Film, mainLevee: boolean, p
         const o = tous.find((x) => x.av > parN(obj, 8).av && c(x).tv <= TV_MAX);
         return { ouverture: o ?? tous[tous.length - 1] };
       }
+      if (!mainLevee) return { ouverture: surTrepied() };
       const plusLarges = tous.filter((x) => x.av < parN(obj, 5.6).av).reverse();
       const o = plusLarges.find((x) => c(x).tv >= 7);
       return { ouverture: o ?? tous[0] };
@@ -513,20 +523,26 @@ export function formatIL(x: number): string {
   return `${signe}${entier ? entier : ''}${entier && frac ? ' ' : ''}${frac}`;
 }
 
+/** Le film est réglé plus bas que l'ISO de sa boîte, comme conseillé : il reste une marge sans changer le développement. */
+export const enReserve = (film: Film, isoEff: number): boolean => !!film.isoConseille && isoEff < film.iso;
+
+/** Vitesse la plus lente tenable en se calant contre un mur : 1/30. */
+export const TV_CALE = 5;
+
 /** ISO supérieur que le film accepte vraiment (un cran au plus), ou null. */
 export function isoSuperieur(film: Film, isoEff: number): { iso: number; pousse: number } | null {
-  // film à plage : on vise au plus son maximum
-  const iso = film.plage ? Math.min(isoEff * 2, film.plage.max) : isoEff * 2;
+  // film à plage : on vise au plus son maximum ; film réglé sous l'ISO de sa boîte : on y revient d'abord
+  const iso = film.plage ? Math.min(isoEff * 2, film.plage.max) : enReserve(film, isoEff) ? film.iso : isoEff * 2;
   if (iso <= isoEff || iso > ISO_MAX) return null;
   const dev = developpement(film, iso);
   if (dev.type === 'impossible') return null;
   return { iso, pousse: dev.type === 'pousse' ? dev.crans : 0 };
 }
 
-/** L'ISO supérieur donne-t-il vraiment la vitesse de main levée à pleine ouverture ? */
+/** L'ISO supérieur donne-t-il vraiment la vitesse de main levée à pleine ouverture ? L'ISO de secours peut se contenter du 1/30 calé. */
 export function isoSuffit(film: Film, isoEff: number, ev: number, obj = OBJECTIF): boolean {
   const s = isoSuperieur(film, isoEff);
-  return !!s && couplePourOuverture(plusOuverte(obj), ev + Math.log2(s.iso / isoEff), film).tv >= tvMainLevee(obj.focale);
+  return !!s && couplePourOuverture(plusOuverte(obj), ev + Math.log2(s.iso / isoEff), film).tv >= Math.min(tvMainLevee(obj.focale), enReserve(film, isoEff) ? TV_CALE : Infinity);
 }
 
 function pisteIso(film: Film, isoEff: number): string | null {
@@ -647,6 +663,7 @@ export function calculer(e: Entree): Resultat {
     const plusLarge = ouverturesDe(obj).find((o) => couplePourOuverture(o, ev, film).tv >= tvMain);
     const pistes = [
       plusLarge && plusLarge.av < couple.ouverture.av ? `ouvrez à ${plusLarge.label}` : null,
+      couple.tv < tvMain && couple.tv >= TV_CALE ? 'calez-vous contre un mur ou un poteau' : null,
       isoSuffit(film, isoEff, ev, obj) ? pisteIso(film, isoEff) : null,
       'utilisez un trépied',
     ].filter(Boolean);
@@ -728,15 +745,9 @@ export function calculer(e: Entree): Resultat {
       `Doublez les vues qui comptent : une à +1 IL et une à −1 IL. La nuit, il n’y a pas une seule bonne exposition.`,
     );
     if (strategie === 'neons' || strategie === 'neonGros') conseils.push('Certaines enseignes clignotent sans que l’œil le voie : doublez avec une vue au 1/60 pour ne pas en avoir une à moitié éteinte.');
-    if (strategie === 'mouvement' || (!mainLevee && couple.tv < tvMain)) {
-      conseils.push('Sur trépied, déclenchez avec un déclencheur souple. Jusqu’à 1 s, le retardateur convient aussi.');
-    }
-    if (film.halos) conseils.push('Halos rouges autour des lumières vives : placez les enseignes sur un fond noir pour les montrer, ou hors du cadre pour les éviter.');
-    if (film.tungstene) conseils.push('Aucun filtre la nuit : ce film est équilibré pour les lampes, les blancs restent neutres et l’ambiance bleutée.');
-    else if (film.type !== 'nb') conseils.push('Ce film est équilibré pour la lumière du jour : les lampadaires virent à l’orange ou au vert. C’est souvent ce qui fait l’ambiance.');
   }
   const lp = !!effet;
-  if (!nuit && !lp && film.tungstene) conseils.push('En plein jour, ce film vire au bleu : vissez un filtre ambre 85B et choisissez-le dans « Filtre », ou gardez le bleu pour l’effet.');
+  if (!nuit && !lp && film.tungstene && evScene >= 9) conseils.push('En plein jour, ce film vire au bleu : vissez un filtre ambre 85B et choisissez-le dans « Filtre », ou gardez le bleu pour l’effet.');
   if (!peint && couple.etat === 'poseB' && film.reciprociteApprox) conseils.push('Pose longue : la correction de ce film vient d’essais de photographes, pas du fabricant. Doublez avec une pose deux fois plus longue.');
   if (!nuit && !lp && (e.contraste === 'fort' || intentions.includes('silhouette') || intentions.includes('ciel'))) {
     conseils.push(
@@ -806,6 +817,8 @@ export function calculer(e: Entree): Resultat {
   };
 }
 
+const expliquerTrepied = (o: string, v: string) => `${o} donne une image nette d’un bord à l’autre ; le trépied permet de poser plus longtemps (${v}).`;
+
 function expliquer(s: Strategie, c: Couple, note: string | undefined, mainLevee: boolean, focale: number): string {
   const o = c.ouverture.label;
   const v = formatVitesse(c);
@@ -827,6 +840,7 @@ function expliquer(s: Strategie, c: Couple, note: string | undefined, mainLevee:
     case 'neonGros':
       return `Réglé pour le tube lui-même (IL ${IL_TUBE} ou plus), bien plus clair que la rue : ${v} garde sa couleur et ${o} laisse le fond dans le noir.`;
     case 'ruelle':
+      if (!mainLevee) return expliquerTrepied(o, v);
       return `${o} capte l’ambiance de la rue ; ${v} ${c.tv >= 6 ? 'évite le flou de bougé' : 'est la vitesse la plus rapide possible ici'}.`;
     case 'danse':
       return `${v} laisse le temps de bouger l’appareil : chaque lumière devient un trait ; ${o} compense la lumière.`;
@@ -842,6 +856,7 @@ function expliquer(s: Strategie, c: Couple, note: string | undefined, mainLevee:
     case 'trainees':
       return `Pendant la pose, les phares dessinent des lignes ; ${o} évite de surexposer la rue.`;
     case 'aucune':
+      if (!mainLevee && c.tv < 7) return expliquerTrepied(o, v);
       return `Compromis polyvalent : ${o} pour une netteté confortable, ${v} pour éviter le flou${mainLevee ? ' à main levée' : ''}.`;
   }
 }

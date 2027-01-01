@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { db, type Pellicule, type Vue } from '../db';
 import { formatIL, formatVitesse, LIBELLES_INTENTION, type Resultat } from '../domain/exposure';
 import type { Film } from '../domain/films';
-import { borneIso } from '../domain/iso';
+import { isoConseille } from '../domain/iso';
 import { objectifPar } from '../domain/lens';
 import { FILTRES } from '../domain/presets';
 import { enregistrerFichier } from '../lib/natif';
@@ -45,7 +45,7 @@ export async function creerAlbum(nom: string, film: Film): Promise<Pellicule> {
     nom: nom.trim() || `Album du ${debut.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`,
     filmId: film.id,
     filmNom: film.nom,
-    iso: borneIso(film.iso),
+    iso: isoConseille(film),
     poses: 36,
     debut: debut.toISOString(),
   };

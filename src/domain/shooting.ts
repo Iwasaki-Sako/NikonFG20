@@ -1,5 +1,5 @@
 // Ce que l'appli montre une fois « Nuit et lumière » ou « Lightpainting » ou « Filé » choisi : situations, matériel, gestes.
-import { calculer, formatVitesse, LIBELLES_INTENTION, type Entree, type Intention, type Resultat } from './exposure';
+import { calculer, enReserve, formatVitesse, LIBELLES_INTENTION, type Entree, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { cibleFile, distanceFile, SUJETS_FILE } from './file';
 import { OBJECTIF, plusOuverte, zoneNette, type Objectif } from './lens';
@@ -26,11 +26,13 @@ const COMMENTS: Partial<Record<Intention, string>> = {
 
 export const SITUATIONS: Situation[] = SITUATIONS_NUIT.map((id) => ({ id, titre: LIBELLES_INTENTION[id], comment: COMMENTS[id]! }));
 
-/** Réglages de cette situation pour la lumière mesurée. */
+/** Réglages de cette situation pour la lumière mesurée, avec l'appui choisi à l'écran. */
 export function reglageSituation(id: Intention, e: Entree): { reglage: string; trepied: boolean } {
+  // le trépied imposé par la situation en cours se range en la quittant
+  const trepied = trepiedVoulu(id) || (!e.mainLevee && id !== 'lpDanse' && !trepiedVoulu(e.intentions[0]));
   const mode = poseVoulue(id) ? 'B' : e.mode === 'B' ? 'M' : e.mode;
-  const r = calculer({ ...e, intentions: [id], mainLevee: !trepiedVoulu(id), mode, impose: null });
-  return { reglage: `${r.couple.ouverture.label} · ${formatVitesse(r.couple)}`, trepied: trepiedVoulu(id) };
+  const r = calculer({ ...e, intentions: [id], mainLevee: !trepied, mode, impose: null });
+  return { reglage: `${r.couple.ouverture.label} · ${formatVitesse(r.couple)}`, trepied };
 }
 
 export function materielNuit(film: Film, iso: number): string[] {
@@ -41,12 +43,54 @@ export function materielNuit(film: Film, iso: number): string[] {
         ? 'En noir et blanc, cherchez les formes et les contrastes : la couleur des néons disparaît.'
         : 'Film équilibré pour le jour : les lampadaires vireront à l’orange, les néons garderont leur couleur.',
     iso < 400 && `ISO ${iso} est lent pour la nuit : prévoyez le trépied, ou un film 400 ou 800.`,
-    'Trépied et déclencheur souple pour les poses longues.',
+    'Trépied et déclencheur souple pour les poses longues. Jusqu’à 1 s, le retardateur convient aussi.',
     'Piles neuves : sans elles, le FG-20 ne garde que M90 et B.',
   ].filter((x): x is string => !!x);
 }
 
 const metres = (x: number) => `${(x < 10 ? x.toFixed(1) : x.toFixed(0)).replace('.', ',').replace(/,0$/, '')} m`;
+
+export interface Appui {
+  titre: string;
+  points: string[];
+}
+
+/** De nuit : comment s'y prendre à main levée ou sur trépied, avec ce film et cet objectif. */
+export function conseilsAppui(film: Film, iso: number, mainLevee: boolean, obj: Objectif = OBJECTIF, situations = true): Appui {
+  const max = plusOuverte(obj).label;
+  const large = obj.focale < 35;
+  const ideal = film.isoConseille;
+  const z = (n: number, m: number) => zoneNette(n, m, obj.focale);
+  if (mainLevee) {
+    const sujet = z(plusOuverte(obj).n, 2);
+    return {
+      titre: 'De nuit, à main levée',
+      points: [
+        large
+          ? `Ouvrez à ${max} et gardez 1/30 ou plus rapide, calé contre un mur ou un poteau.`
+          : `Ouvrez entre ${max} et f/2.8, et gardez 1/60 ou plus rapide. Calé contre un mur ou un poteau, 1/30 reste possible.`,
+        ...(ideal
+          ? [
+              enReserve(film, iso)
+                ? `Restez à ISO ${iso} pour des noirs profonds. Sous 1/30 à ${max}, passez à ISO ${film.iso} : même développement, un peu plus de grain dans les noirs.`
+                : `Vous êtes à ISO ${iso} : revenez à ${ideal} dès que la lumière le permet, les noirs seront plus profonds.`,
+            ]
+          : [`Sous 1/30 à ${max} : posez l’appareil sur un muret, ou prenez le trépied.`]),
+        `À ${max}, l’image est plus douce et les néons bavent un peu : fermez d’un cran dès que la vitesse le permet.`,
+        `Sujet à 2 m et ${max} : net de ${metres(sujet.pres)} à ${metres(sujet.loin)} seulement. Faites le point sur lui, pas sur l’enseigne.`,
+      ],
+    };
+  }
+  return {
+    titre: 'De nuit, sur trépied',
+    points: [
+      'Rue, décor, enseignes : fermez à f/5.6 ou f/8. L’objectif y est le plus net, d’un bord à l’autre.',
+      ...(ideal ? [`Restez à ISO ${ideal}, même dans une rue sombre : c’est la pose qui s’allonge, et les noirs restent profonds.`] : ['Gardez l’ISO du film : sur trépied, c’est la pose qui s’allonge.']),
+      `Toute la rue nette : ${large ? 'f/8 et mise au point à 3,5 m' : 'f/8 et mise au point vers 10 m'}. Net de ${metres(z(8, large ? 3.5 : 10).pres)} environ jusqu’au fond.`,
+      `Sous 1/15, une personne doit rester immobile. Pour flouter les passants ou tracer les phares, choisissez cette situation ${situations ? 'plus bas' : 'dans « Nuit et lumière »'}.`,
+    ],
+  };
+}
 
 export function surPlace(film: Film, obj: Objectif = OBJECTIF): string[] {
   const z = zoneNette(2.8, 1, obj.focale);
@@ -277,9 +321,10 @@ export function gesteFile(id: Intention): string[] {
 /** Espaces insécables : pas de « : » ni d'unité seule en début de ligne. */
 export const insecable = (t: string) => t.replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (m|s|cm|IL)\b/g, '$1\u00a0$2');
 
-/** Tout net au grand-angle : une mise au point fixe suffit, de près jusqu'à l'infini. */
+/** Tout net : une mise au point fixe suffit, de près jusqu'à l'infini. */
 export function astuceToutNet(obj: Objectif): string {
-  // réglage un peu au-delà de l'hyperfocale de f/8, arrondi au demi-mètre
-  const m = Math.ceil(2 * ((obj.focale * obj.focale) / (8 * 0.03) / 1000)) / 2;
-  return `À f/8, faites le point à ${metres(m)} : tout sera net de ${metres(zoneNette(8, m, obj.focale).pres)} à l’infini, sans y retoucher.`;
+  // distance hyperfocale à f/8, en mètres
+  const h = (obj.focale * obj.focale) / (8 * 0.03) / 1000;
+  const m = h > 8 ? Math.round(h) : Math.ceil(2 * h) / 2;
+  return `À f/8, faites le point ${h > 8 ? 'vers' : 'à'} ${metres(m)} : tout sera net de ${metres(zoneNette(8, m, obj.focale).pres)} à l’infini, sans y retoucher.`;
 }

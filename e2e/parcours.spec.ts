@@ -374,7 +374,7 @@ test('nuit et lumière : reconnue, situations appliquées d’un toucher', async
   await page.screenshot({ path: `test-results/nuit-situations-${n}.png` });
   await situations.getByRole('button', { name: /Néon en gros plan/ }).click();
   await expect(panneau).toHaveCount(0);
-  await expect(sortie(page, 'Ouverture')).toHaveText('f/4');
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/2.8');
   await expect(page.locator('.synthese')).toContainText('Halos rouges');
   // passant flou : trépied ; traînées : mode B ; puis tout revient
   await ouvrir();
@@ -574,6 +574,55 @@ test('objectif : 50 ou 28 mm, réglages adaptés, choix gardé et noté', async 
   await bouton(page, 'Nouvelle vue').click();
   await importer(page, await jpeg(page, true));
   await expect(bouton(page, '28 mm f/2.8')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('CineStill de nuit : 500 au départ, 800 en secours, conseils selon l’appui', async ({ page }) => {
+  await page.goto('/');
+  await creer(page, 'Shinjuku', /CineStill 800T/);
+  const n = page.viewportSize()!.width;
+  await importer(page, await jpeg(page, true));
+  const iso = page.getByRole('button', { name: /^ISO \d+$/ }).first();
+  await expect(iso).toHaveText('ISO 500');
+  const lumiere = async (nom: RegExp) => {
+    await page.locator('.sur-photo').click();
+    await bouton(page, nom).click();
+  };
+  const conseils = async (titre: string, contient: string, image: string) => {
+    if (!estDeplie(page)) await page.locator('.astuce').click();
+    const carte = page.locator('.card', { has: page.getByRole('heading', { name: titre, exact: true }) });
+    await expect(carte).toContainText(contient);
+    await carte.scrollIntoViewIfNeeded();
+    await sansDebord(page);
+    await page.screenshot({ path: `test-results/${image}-${n}.png` });
+    if (!estDeplie(page)) await page.goBack();
+  };
+  await lumiere(/^Nuit, rue animée/);
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/2.8');
+  await expect(sortie(page, 'Vitesse')).toHaveText('1/60');
+  await conseils('De nuit, à main levée', 'Restez à ISO 500', 'cine-main');
+  // rue sombre : le 50 mm tient encore à f/1.8 ; une vue notée n'empêche pas le secours
+  await lumiere(/^Nuit, rue sombre/);
+  await expect(sortie(page, 'Vitesse')).toHaveText('1/60');
+  await bouton(page, 'Noter la vue').click();
+  // au 28 mm, trop lent : 800 en secours
+  await bouton(page, '28 mm f/2.8').click();
+  await expect(page.locator('.synthese')).toContainText('passez à 800, même développement');
+  await page.screenshot({ path: `test-results/cine-secours-${n}.png` });
+  await page.locator('.synthese').getByRole('button', { name: 'ISO 800' }).click();
+  await expect(iso).toHaveText('ISO 800');
+  // la lumière revient : retour proposé à 500
+  await lumiere(/^Nuit, rue animée/);
+  await page.locator('.synthese').getByRole('button', { name: 'ISO 500' }).click();
+  await expect(iso).toHaveText('ISO 500');
+  await bouton(page, 'Trépied', true).click();
+  await expect(sortie(page, 'Ouverture')).toHaveText('f/8');
+  await expect(page.locator('.synthese')).toContainText('Netteté maximale');
+  await page.screenshot({ path: `test-results/cine-trepied-${n}.png` });
+  await conseils('De nuit, sur trépied', 'f/5.6 ou f/8', 'cine-pied');
+  await iso.click();
+  await expect(page.getByText('le développement ne change pas')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'ISO conseillés' }).getByRole('button')).toHaveText(['500noirs profonds', '800si trop sombre', '1600poussé +1', '3200poussé +2']);
+  await page.screenshot({ path: `test-results/cine-iso-${n}.png` });
 });
 
 test('page défilée : l’en-tête et « Noter la vue » restent visibles', async ({ page }) => {

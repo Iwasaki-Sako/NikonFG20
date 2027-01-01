@@ -120,10 +120,11 @@
     "id": "cinestill800t",
     "nom": "CineStill 800T",
     "iso": 800,
+    "isoConseille": 500,
     "type": "couleur",
     "caractere": "Film de nuit, halos rouges autour des néons",
     "latitude": "ISO 400 à 800 sans pousser",
-    "biaisIL": 0.3333,
+    "biaisIL": 0,
     "reciprocite": {
       "exposant": 1.3
     },
@@ -133,8 +134,7 @@
     "tungstene": true,
     "halos": true,
     "neonsMax": 0,
-    "conseil": "Faite pour la nuit et les néons. Sous-exposée, elle devient vite granuleuse : en cas de doute, ouvrez d’un cran.",
-    "conseilA": "Faite pour la nuit et les néons. Sous-exposée, elle devient vite granuleuse : en mode A, choisir ISO 500 pour tout l’album donne une marge."
+    "conseil": "Réglez la bague sur 500 : 2/3 IL de lumière en plus donnent des noirs plus propres, avec moins de grain. Développement normal. Demandez au labo de garder les noirs denses au scan."
   },
   {
     "id": "gold200",

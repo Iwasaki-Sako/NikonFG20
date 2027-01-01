@@ -1,6 +1,6 @@
 // Une seule phrase et, si possible, un seul bouton sous les réglages.
 import { compensationSujet, type Compensation } from './compensation';
-import { couplePourOuverture, formatDuree, formatIL, isoSuffit, isoSuperieur, type Intention, type Resultat } from './exposure';
+import { couplePourOuverture, formatDuree, formatIL, enReserve, isoSuffit, isoSuperieur, TV_CALE, type Intention, type Resultat } from './exposure';
 import type { Film } from './films';
 import { cibleFile, deFile } from './file';
 import { OBJECTIF, ouverturesDe, tvMainLevee, type Objectif } from './lens';
@@ -37,7 +37,6 @@ export const CHOIX_INTENTION: { id: Intention | null | 'nuit'; nom: string }[] =
 
 const ASTUCES: Partial<Record<Intention, string>> = {
   fondFlou: 'Approchez-vous du sujet et éloignez-le du fond : le flou augmente.',
-  toutNet: 'Faites le point au premier tiers de la scène, pas à l’infini.',
   figer: 'Déclenchez au sommet du geste : le mouvement y ralentit.',
   ombres: 'Gardez le ciel hors du cadre : il écrase les ombres.',
   silhouette: 'Cachez le soleil derrière le sujet, sur un fond dégagé.',
@@ -49,7 +48,7 @@ export function astuce(i: Intention | undefined, sombre = false, obj: Objectif =
   if (deLightpainting(i)) return EFFETS.find((x) => x.id === i)!.comment;
   if (deFile(i)) return sujets(obj).find((x) => x.id === i)!.comment;
   if (obj.focale < 35 && i === 'fondFlou') return 'Sujet à 50 cm environ, fond loin derrière : de plus loin, tout reste net.';
-  if (obj.focale < 35 && i === 'toutNet') return astuceToutNet(obj);
+  if (i === 'toutNet') return astuceToutNet(obj);
   if (i && ASTUCES[i]) return ASTUCES[i];
   return sombre ? 'Rapprochez le sujet d’une lampe ou d’une fenêtre : elle fera toute la photo.' : 'Gardez la lumière dans votre dos ou sur le côté du sujet.';
 }
@@ -134,14 +133,24 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
       });
     if (o) return { grave: true, texte: 'Risque de bougé à main levée.', action: { type: 'ouverture', n: o.n, label: `Ouvrir à ${o.label}` } };
     const sup = isoSuperieur(c.film, r.isoEff);
-    if (sup && isoSuffit(c.film, r.isoEff, r.evCible, obj) && (c.film.plage || !c.nbVues)) {
+    const suffit = !!sup && isoSuffit(c.film, r.isoEff, r.evCible, obj);
+    const cale = couple.tv >= TV_CALE;
+    const calez = { grave: true, texte: 'Au 1/30, calez-vous contre un mur ou un poteau.', action: { type: 'trepied', label: 'Trépied' } as const };
+    // l'ISO de la boîte, en secours : même développement, donc possible à tout moment
+    if (sup && enReserve(c.film, r.isoEff)) {
+      if (cale) return calez;
+      if (suffit) return { grave: true, texte: `Trop lent à ISO ${r.isoEff} : passez à ${sup.iso}, même développement.`, action: { type: 'iso', iso: sup.iso, label: `ISO ${sup.iso}` } };
+      return { grave: true, texte: `Trop sombre, même à ISO ${sup.iso} : trépied.`, action: { type: 'trepied', label: 'Trépied' } };
+    }
+    if (c.film.isoConseille && cale) return calez;
+    if (sup && suffit && (c.film.plage || !c.nbVues)) {
       return {
         grave: true,
         texte: `Risque de bougé. ISO ${sup.iso} ${sup.pousse ? 'demande un développement poussé.' : 'se développe normalement.'}`,
         action: { type: 'iso', iso: sup.iso, label: `ISO ${sup.iso}` },
       };
     }
-    return { grave: true, texte: 'Risque de bougé à main levée.', action: { type: 'trepied', label: 'Trépied' } };
+    return cale ? calez : { grave: true, texte: 'Risque de bougé à main levée.', action: { type: 'trepied', label: 'Trépied' } };
   }
   if (couple.etat === 'poseB' && couple.pose) {
     const { mesuree, corrigee } = couple.pose;
@@ -177,7 +186,18 @@ export function synthese(r: Resultat, c: Contexte): Synthese {
     const texte = ecart > 0 ? `À ${v}, le fond filera un peu moins.` : ecart < 0 ? `${v} est lent : suivez le sujet très régulièrement.` : 'Suivez le sujet et déclenchez sans arrêter votre geste.';
     return { grave: false, texte: texte + reste };
   }
-  const base =
+  // l'ISO de secours ne sert plus : retour au réglage conseillé
+  const ideal = c.film.isoConseille;
+  if (ideal && deNuit(c.intention) && r.isoEff === c.film.iso) {
+    const k = couplePourOuverture(ouvertures[0], r.evCible + Math.log2(ideal / r.isoEff), c.film);
+    if (!c.mainLevee || k.tv >= tvMainLevee(obj.focale)) {
+      return { grave: false, texte: `Assez de lumière pour ISO ${ideal} : noirs plus profonds.`, action: { type: 'iso', iso: ideal, label: `ISO ${ideal}` } };
+    }
+  }
+  const surTrepied = !c.mainLevee && (!c.intention || c.intention === 'ruelle') && couple.ouverture.n >= 5.6 && couple.tv < tvMainLevee(obj.focale);
+  const base = surTrepied
+    ? 'Netteté maximale d’un bord à l’autre, grâce au trépied.'
+    :
     c.intention === 'fondFlou'
       ? couple.ouverture.n <= 2.8
         ? obj.focale < 35

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { avisIso, isosPour } from './iso';
+import { avisIso, isoConseille, isosPour } from './iso';
 import { calculer } from './exposure';
 import { FILMS, filmPersonnalise } from './films';
 
@@ -7,7 +7,7 @@ const film = (id: string) => FILMS.find((f) => f.id === id)!;
 
 describe('ISO manuel', () => {
   it('ISO du film : conseillé', () => {
-    for (const f of FILMS) expect(avisIso(f, f.iso).niveau).toBe('ok');
+    for (const f of FILMS) expect(avisIso(f, isoConseille(f)).niveau).toBe('ok');
   });
   it('ISO plus haut : sous-exposition, push à demander', () => {
     expect(avisIso(film('hp5'), 500).niveau).toBe('info');

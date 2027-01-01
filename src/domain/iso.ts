@@ -11,6 +11,25 @@ export function borneIso(iso: number): number {
   return Math.min(ISO_MAX, Math.max(ISO_MIN, iso));
 }
 
+/** ISO à régler au départ : celui de la boîte, sauf film qui gagne à recevoir plus de lumière. */
+export const isoConseille = (film: Film): number => borneIso(film.isoConseille ?? film.iso);
+
+/** Valeurs proposées en un geste. */
+export function reperesIso(film: Film): number[] {
+  const l = film.plage ? film.plage.reperes.map((r) => r.iso) : [film.isoConseille ?? film.iso / 2, film.iso, film.iso * 2, film.iso * 4];
+  return [...new Set(l.map((v) => borneIso(Math.round(v))))];
+}
+
+/** Deux ou trois mots sous chaque valeur proposée. */
+export function noteIso(film: Film, v: number): string {
+  if (film.plage) return ({ 100: 'doux', 200: 'équilibré', 400: 'contrasté' } as Record<number, string>)[v] ?? '';
+  if (v === isoConseille(film)) return film.isoConseille ? 'noirs profonds' : 'conseillé';
+  if (film.isoConseille && v === film.iso) return 'si trop sombre';
+  if (v < isoConseille(film)) return 'plus de lumière';
+  const d = developpement(film, v);
+  return d.type === 'normal' ? 'dév. normal' : d.type === 'pousse' ? `poussé +${d.crans}` : 'déconseillé';
+}
+
 /** Repère de la bague le plus proche. */
 export function cranProche(iso: number): number {
   return ECHELLE.reduce((m, v) => (Math.abs(Math.log2(v / iso)) < Math.abs(Math.log2(m / iso)) ? v : m));
@@ -54,7 +73,13 @@ export function avisIso(film: Film, iso: number): AvisIso {
   }
   const e = ecartIso(film, iso);
   const il = enIL(e);
-  const conseil = `Conseillé : ISO ${borneIso(film.iso)}.`;
+  const conseil = `Conseillé : ISO ${isoConseille(film)}.`;
+  if (film.isoConseille && iso === film.isoConseille) {
+    return { niveau: 'ok', message: `ISO ${iso}, le réglage conseillé : un peu plus de lumière, donc des noirs propres et profonds. Développement normal.` };
+  }
+  if (film.isoConseille && iso === film.iso) {
+    return { niveau: 'info', message: `ISO ${iso}, l’indication de la boîte : à garder pour les rues trop sombres. Noirs un peu plus granuleux, développement normal. ${conseil}` };
+  }
   if (Math.abs(e) < 0.05) {
     return { niveau: 'ok', message: `ISO ${iso} : c’est la sensibilité de la pellicule, le réglage conseillé.` };
   }

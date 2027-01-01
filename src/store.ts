@@ -4,7 +4,7 @@ import { db, type Pellicule } from './db';
 import type { Compensation, Mode } from './domain/compensation';
 import { calculer, type Entree, type Impose, type Intention, type Resultat } from './domain/exposure';
 import { FILMS, FILM_DEFAUT_ID, type Film } from './domain/films';
-import { borneIso, ecartIso } from './domain/iso';
+import { ecartIso, isoConseille } from './domain/iso';
 import { objectifPar, type Objectif, type ObjectifId } from './domain/lens';
 import { deFile } from './domain/file';
 import { aLaLampe, deLightpainting, deNuit, estNuit, LUMIERES_NUIT, poseVoulue, SITUATIONS_NUIT, trepiedVoulu } from './domain/nuit';
@@ -225,11 +225,11 @@ export function useObjectif(): Objectif {
   return objectifPar(useApp((s) => s.objectifId));
 }
 
-/** ISO à régler sur la molette : choix manuel, sinon celui de la pellicule. */
+/** ISO à régler sur la molette : choix manuel, sinon celui conseillé pour la pellicule. */
 export function useIso(): number {
   const film = useFilm();
   const iso = useApp((s) => s.iso);
-  return iso ?? borneIso(film.iso);
+  return iso ?? isoConseille(film);
 }
 
 export interface Scene {

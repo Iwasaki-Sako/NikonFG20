@@ -15,6 +15,8 @@ export interface Film {
   id: string;
   nom: string;
   iso: number;
+  /** réglage conseillé s'il diffère de l'ISO de la boîte, gardé alors en secours quand la lumière manque */
+  isoConseille?: number;
   type: TypeFilm;
   latitude: string;
   biaisIL: number;
